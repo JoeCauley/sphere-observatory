@@ -214,9 +214,9 @@ function tick(time){
     }
     const runtime=host.SphereAir;
     const kind=item.occurrence.biome===1?'super-jungle':item.packId?.includes('marsh')?'rustwater-marsh':item.packId;
-    const air=runtime?.airCamera(airMemory,kind,pose,runtime.time(),{source:bankSource,weather:!runtime.disabled});
+    const air=runtime?.airCamera(airMemory,kind,pose,runtime.time(),{source:bankSource,weather:!runtime.disabled,direct:host.SphereStageFrame.surfaceLight(window,pose)?.direct??1});
     const s=stateAt(air?.pose??pose);
-    if(air)s.localAir={field:air.field,eye:air.eye,pose:air.pose};
+    if(air)s.localAir={field:air.field,eye:air.eye,pose:air.pose,reading:airMemory.reading};
     if(pose.mode==='walk'&&walker){s.walkMode=true;s.walkSurface=true;s.siteAnchor=walker.siteAnchor;s.terrainAnchor=walker.terrainAnchor;s.walkPosition=walker.walkPosition;}
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
     s.groveTime=forest?.network?time/1000:undefined;

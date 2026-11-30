@@ -1,3 +1,4 @@
+import {drawAir,retireAir} from '../../kit/air-camera.mjs';
 import {FieldDisplay} from '../../kit/field-display.mjs';
 import {commissioned,projector,addProjector,meter} from './projector.mjs';
 import {opticsGLSL,opticalProgram,opticalUniforms} from './optical-field.mjs';
@@ -1032,7 +1033,7 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
       requestedExterior=exteriorOnly;
       if(district && !exteriorOnly && instrumentStation!==s){instruments=drainBank(s.address.key,localStorage);instrumentStation=s;}
     },
-    dispose(){output?.dispose();if(optics || preparedView?.optics)gl.deleteProgram(optics??preparedView.optics);if(opticBuffer)gl.deleteBuffer(opticBuffer);door?.dispose();habitat?.reset();pictures?.dispose();releasePlants();gl.deleteBuffer(hallBuffer);gl.deleteBuffer(cargoBuffer);if(wallBuffer)gl.deleteBuffer(wallBuffer);gl.deleteVertexArray(vao);gl.deleteProgram(program);if(sky)gl.deleteProgram(sky);
+    dispose(){if(output)retireAir(gl);output?.dispose();if(optics || preparedView?.optics)gl.deleteProgram(optics??preparedView.optics);if(opticBuffer)gl.deleteBuffer(opticBuffer);door?.dispose();habitat?.reset();pictures?.dispose();releasePlants();gl.deleteBuffer(hallBuffer);gl.deleteBuffer(cargoBuffer);if(wallBuffer)gl.deleteBuffer(wallBuffer);gl.deleteVertexArray(vao);gl.deleteProgram(program);if(sky)gl.deleteProgram(sky);
       if(composite)gl.getExtension('WEBGL_lose_context')?.loseContext();},
     draw(s,eye,yaw,pitch,time,idPass=false,direct=1,camera=null){
       const x=eye[0]+s.address.chainageM,z=eye[2]-s.widthM/2;
@@ -1224,6 +1225,8 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
         const handledRoute=door?.pending||door?.error?null:door?.route;
         pictures.draw(pictureCamera,yaw,pitch,direct,camera?.framebuffer??null,handledRoute);
       }
+      if(camera?.air?.field.blobs.length)drawAir(gl,camera.air.field,{eye:camera.air.eye,right,up,forward,
+        focal:[focal*h/w,focal],depth:[1,Math.log2(2000001)]});
       gl.bindVertexArray(null);output?.finish();
     }
   };

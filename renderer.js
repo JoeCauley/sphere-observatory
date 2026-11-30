@@ -150,7 +150,7 @@ void main(){vec3 center=mapped(texture(source,vUV).rgb);if(edgeAA==0){fragColor=
     else if(SphereEdgeStreaming.needsFrame && !this.geometryPreparation){this.geometry??=new SphereGeometryRenderer(this.gl);SphereEdgeStreaming.pump((mesh,budget)=>this.geometry.stage(mesh,budget));}
    }
    if(!facePass&&s.projection==='panorama'&&s.layoutVersion===2&&s.collection&&s.geometryDetail&&window.SpherePanorama&&SphereSites.geometry(s).length){this.panorama??=new SpherePanorama(this.gl);this.pollTimers();const result=this.panorama.draw(this,s,width,height,{exportFrame,adaptiveScale});this.preparedViews.add(SphereAssets.pipelineKey(s,SphereAssets.plan(s,width/height)));return result;}
-   const atmosphere=window.SphereAir;
+   const navigationState=s,atmosphere=window.SphereAir;
    const physical=atmosphere && !facePass && !s.localAir && /^biome-[0-9]$/.test(s.siteId??'')?atmosphere.nativeAir(s,atmosphere.time(),!atmosphere.disabled):null;
    if(physical)s={...s,...physical.view,localAir:physical};
    const stationState=s;
@@ -225,7 +225,7 @@ void main(){vec3 center=mapped(texture(source,vUV).rgb);if(edgeAA==0){fragColor=
     if(this.environment&&s.instancedEnvironment?.enabled!==false&&meadowResidentPopulation){this.environment.draw(s,meadowResidentPopulation,rw,rh,{linear,exportFrame,measureGpu:false,renderer:this});if(meadowResidentPopulation.coordinateSpace==='resident-chart')this.meadow.commitResident(this.environment.diagnostics.committedTargetSignature);const meadowInfo=meadowResidentPopulation.service?.info;this.renderInfo.meadow=meadowInfo?{...meadowInfo,fixedBlades:meadowInfo.retainedDetailedRecords,fixedBytes:meadowInfo.retainedBackingBytes,fixedCells:meadowResidentPopulation.service.allocations.size,queue:meadowInfo.queue+meadowInfo.workers,diagnostic:meadowConfig.diagnostic||null}:{...this.meadow.info,diagnostic:meadowConfig.diagnostic||null};this.renderInfo.instancedEnvironment={...this.environment.diagnostics};if(environmentFrameDiagnostics){for(const field of ['drawCalls','instances','triangles','frameUploadedBytes','frameInstanceUploadBytes','framePrototypeUploadBytes','frameReferenceUploadBytes'])this.renderInfo.instancedEnvironment[field]=(this.renderInfo.instancedEnvironment[field]||0)+(environmentFrameDiagnostics[field]||0);}}
     }
    this.renderInfo.borderEnvironment=null;
-   this.renderInfo.walkingStation=!facePass?window.SphereStageFrame?.drawWalkingStation?.(stationState,rw,rh,linear,this.renderInfo,linear?this.lightBuffer:smooth?this.aaBuffer:null):null;
+   this.renderInfo.walkingStation=!facePass?window.SphereStageFrame?.drawWalkingStation?.(stationState,rw,rh,linear,this.renderInfo,linear?this.lightBuffer:smooth?this.aaBuffer:null,navigationState):null;
    if(stationState.localAir){
     const {field,eye,pose}=stationState.localAir,cy=Math.cos(pose?.yaw??0),sy=Math.sin(pose?.yaw??0),cp=Math.cos(pose?.pitch??0),sp=Math.sin(pose?.pitch??0);
     this.renderInfo.air={kind:field.kind,density:field.density,extinction:stationState.localAir.reading?.extinction??0,parcels:field.blobs.length};

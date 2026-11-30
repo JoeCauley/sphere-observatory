@@ -2342,11 +2342,13 @@
     const v=surveyView;
     if(v?.chartState?.position!==s.position)return 0;
     return v.nativeState || (v.canvas && !v.canvas.hidden && +v.canvas.style.opacity===1)?1450:0;
-  }, drawWalkingStation(s,width,height,linear,renderInfo,framebuffer){
+  }, surveyAir(s){
+    return surveyView?.chartState===s?surveyView.environment?.air:null;
+  }, drawWalkingStation(s,width,height,linear,renderInfo,framebuffer,navigationState=s){
     const v=surveyView;
     if(!v || s.projection!=='perspective')return null;
-    if(v.nativeState!==s){
-      if(renderInfo && v.chartState===s)renderInfo.borderEnvironment=v.environment;
+    if(v.nativeState!==navigationState){
+      if(renderInfo && v.chartState===navigationState)renderInfo.borderEnvironment=v.environment;
       return null;
     }
     const item=v.item,p=geography.packPose(s,item,SphereAtlas,SphereWorld);

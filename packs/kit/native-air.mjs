@@ -8,7 +8,8 @@ export function nativeAir(s,time,weather,host=window){
   if(!id || !s.siteAnchor || s.localAir)return null;
   const M=host.SphereMath,eyeHeight=(s.radius-M.length(s.position))*1000;
   if(eyeHeight>30000)return null;
-  const kind=kinds[Number(id[1])],axes=host.SphereSites.shellFrame(s.siteAnchor),anchor=M.mul(s.siteAnchor,s.radius);
+  const stationAir=host.SphereStageFrame?.surveyAir?.(s);
+  const kind=['station','vacuum'].includes(stationAir)?stationAir:kinds[Number(id[1])],axes=host.SphereSites.shellFrame(s.siteAnchor),anchor=M.mul(s.siteAnchor,s.radius);
   const metric=v=>axes.map(a=>M.dot(a,v)),eye=metric(M.sub(s.position,anchor)).map(v=>v*1000);
   const pose={eastM:eye[0],altitudeM:eyeHeight,northM:eye[2]},direct=host.SphereStageFrame?.current?1:host.SphereCollection.visibility(s.position,s,8);
   const field=airField(kind,pose,time,{weather:false,direct}),step=180;
