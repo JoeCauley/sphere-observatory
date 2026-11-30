@@ -41,6 +41,15 @@ assert.equal(E.hashString('same'),E.hashString('same'));
 const syntheticA=E.syntheticPopulation({seed:42,patchCount:3,instancesPerPatch:12}),syntheticB=E.syntheticPopulation({seed:42,patchCount:3,instancesPerPatch:12});
 assert.deepEqual(syntheticA.patches.map(p=>p.instances.map(i=>i.addressKey)),syntheticB.patches.map(p=>p.instances.map(i=>i.addressKey)),'Synthetic addresses are repeatable');
 assert.deepEqual(E.planDraws(syntheticA,camera).commands.map(c=>[c.patch.id,c.lodIndex,c.instances.map(i=>i.seed)]),E.planDraws(syntheticB,camera).commands.map(c=>[c.patch.id,c.lodIndex,c.instances.map(i=>i.seed)]),'Synthetic draw plan is repeatable');
+// A fixed local chart produces the original relative position without dirtying the vertex buffers on every step.
+for(const cameraLocal of [[0,0,0],[1,.2,5],[-2,.5,2]]){
+ const local=E.resolvePopulation({...population,coordinateSpace:'local-chart',cameraLocal},{});
+ const relative=E.resolvePopulation({...population,coordinateSpace:'relative',cameraLocal},{});
+ assert.deepEqual(local.patches[0].centerRelative,relative.patches[0].centerRelative);
+ assert.equal(local.patches[0].instances,patch.instances);
+ for(let i=0;i<patch.instances.length;i++)
+  assert.deepEqual(local.patches[0].instances[i].origin.map((n,j)=>n-local.cameraLocal[j]),relative.patches[0].instances[i].origin);
+}
 // Loading and unloading a ground population cannot recompile or dispose the renderer's base programs.
 const deletedPrograms=[];
 const programContext={useProgram(){},bindVertexArray(){},deleteProgram(p){deletedPrograms.push(p);}};

@@ -153,7 +153,7 @@ function garden(state,stand){
   const anchor=state.terrainAnchor||state.siteAnchor,signature=stand.id+'/'+anchor.join('/');
   if(!resident||resident.signature!==signature){
     const frame=SphereGround.frame(state),map=SphereCanopyGeometry.projection(frame,state,stand);
-    resident={signature,frame,map,cells:new Map(),model:{coordinateSpace:'relative',frameBasis:frame.basis,prototypes,options:{batch:true,dither:false},patches:[]}};
+    resident={signature,frame,map,cells:new Map(),model:{coordinateSpace:'local-chart',frameBasis:frame.basis,prototypes,options:{batch:true,dither:false},patches:[]}};
   }
   const {frame,map,model,cells}=resident,cam=frame.local(state.position),[x,z]=map.inverse(cam[0],cam[2]);
   if(cam[1]>.20||SphereJungleSoil.corridor(stand,x,z)>218){clear();return null;}

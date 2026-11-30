@@ -122,8 +122,17 @@ function packInstances(instances){
  return new Uint8Array(buffer);
 }
 function resolvePopulation(population,state){
- const relative=population.coordinateSpace==='relative'&&Array.isArray(population.cameraLocal);
- if(relative){const camera=vector(population.cameraLocal,'relative camera');const patches=(population.patches||[]).map(source=>{const patch=source.instances?source:createPatch(source),instances=patch.instances.map(instance=>({...instance,origin:instance.origin.map((v,i)=>v-camera[i])})),center=patch.center.map((v,i)=>v-camera[i]);return {...patch,center,centerRelative:center,instances};});return {...population,patches,cameraLocal:[0,0,0]};}
+ const localChart=population.coordinateSpace==='local-chart';
+ if((localChart||population.coordinateSpace==='relative')&&Array.isArray(population.cameraLocal)){
+  const camera=vector(population.cameraLocal,'relative camera');
+  const patches=(population.patches||[]).map(source=>{
+   const patch=source.instances?source:createPatch(source),center=patch.center.map((v,i)=>v-camera[i]);
+   // Fixed chart origins stay on the GPU. Only the culling centres follow the camera.
+   const instances=localChart?patch.instances:patch.instances.map(instance=>({...instance,origin:instance.origin.map((v,i)=>v-camera[i])}));
+   return {...patch,center,centerRelative:center,instances};
+  });
+  return {...population,patches,cameraLocal:localChart?camera:[0,0,0]};
+ }
  const world=population.coordinateSpace==='world'||(population.instances||[]).some(instance=>instance.worldOrigin);
  if(!world)return population;
  const camera=vector(state.position||[0,0,0],'camera position');
@@ -345,7 +354,7 @@ class InstancedEnvironmentPass{
   const gl=this.gl,camera={basis:{f:toLocal(globalBasis.f),r:toLocal(globalBasis.r),u:toLocal(globalBasis.u)},fov:state.fov,aspect:width/height,culling:population.culling!==false};
   const resolved=resolvePopulation(population.resolve?population.resolve(state):population,state),plan=planDraws(resolved,camera,population.options||{});
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.disable(gl.BLEND);gl.viewport(0,0,width,height);
-  const b=camera.basis,setUniforms=(program)=>{const u=program.uniforms,f=(name,value)=>{if(u[name]!=null)gl.uniform1f(u[name],value);},v=(name,value)=>{if(u[name]!=null)gl.uniform3fv(u[name],value);},i=(name,value)=>{if(u[name]!=null)gl.uniform1i(u[name],value);};v('uForward',b.f);v('uRight',b.r);v('uUp',b.u);v('uCameraLocal',[0,0,0]);f('uFov',(state.fov||90)*Math.PI/180);gl.uniform2f(u.uResolution,width,height);f('uRadius',state.radius||149597870.7);f('uLinearOutput',linear?1:0);f('uExposure',state.exposure||0);v('uLightDir',state.lightDirection||[-1,-1,-1]);v('uFogColor',population.environmentFog||[.06,.09,.08]);f('uFogNear',population.fogNear||200);f('uFogFar',population.fogFar||2000);f('uWindTime',population.windTime??state.time??0);f('uWindStrength',population.windStrength??0);f('uWindEnabled',0);f('uAlphaTest',0);i('uMode',population.diagnostic==='grass-id'?2:state.viewMode==='objectid'?2:0);return {f,v,i};};
+  const b=camera.basis,setUniforms=(program)=>{const u=program.uniforms,f=(name,value)=>{if(u[name]!=null)gl.uniform1f(u[name],value);},v=(name,value)=>{if(u[name]!=null)gl.uniform3fv(u[name],value);},i=(name,value)=>{if(u[name]!=null)gl.uniform1i(u[name],value);};v('uForward',b.f);v('uRight',b.r);v('uUp',b.u);v('uCameraLocal',resolved.coordinateSpace==='local-chart'?resolved.cameraLocal:[0,0,0]);f('uFov',(state.fov||90)*Math.PI/180);gl.uniform2f(u.uResolution,width,height);f('uRadius',state.radius||149597870.7);f('uLinearOutput',linear?1:0);f('uExposure',state.exposure||0);v('uLightDir',state.lightDirection||[-1,-1,-1]);v('uFogColor',population.environmentFog||[.06,.09,.08]);f('uFogNear',population.fogNear||200);f('uFogFar',population.fogFar||2000);f('uWindTime',population.windTime??state.time??0);f('uWindStrength',population.windStrength??0);f('uWindEnabled',0);f('uAlphaTest',0);i('uMode',population.diagnostic==='grass-id'?2:state.viewMode==='objectid'?2:0);return {f,v,i};};
   this.diagnostics.frameUploadedBytes=0;this.diagnostics.frameInstanceUploadBytes=0;this.diagnostics.framePrototypeUploadBytes=0;const startQuery=this.timer&&measureGpu&&!exportFrame&&this.queries.length<4?gl.createQuery():null;if(startQuery)gl.beginQuery(this.timer.TIME_ELAPSED_EXT,startQuery);let drawCalls=0,instances=0,triangles=0,succeeded=false;
   try{
    let current=null;
