@@ -205,7 +205,7 @@ void main(){vec3 center=mapped(texture(source,vUV).rgb);if(edgeAA==0){fragColor=
     const grove=stationState.siteId==='biome-1'&&stationState.siteAnchor?window.SphereGround?.forestStand(stationState):null;
     const foliage=grove&&window.SphereGrovePlants?.garden(stationState,grove);
     if(foliage){
-      this.groveEnvironment??=new SphereInstancedEnvironment.InstancedEnvironmentPass(gl);
+      this.groveEnvironment??=new SphereInstancedEnvironment.InstancedEnvironmentPass(gl,this.environment);
       this.groveEnvironment.draw({...s,lightDirection:[0,1,0]},foliage,rw,rh,{linear,exportFrame,measureGpu:false,renderer:this});
       this.renderInfo.grove={...this.groveEnvironment.diagnostics,cells:foliage.patches.length};
     }else if(this.groveEnvironment){

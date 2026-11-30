@@ -41,4 +41,14 @@ assert.equal(E.hashString('same'),E.hashString('same'));
 const syntheticA=E.syntheticPopulation({seed:42,patchCount:3,instancesPerPatch:12}),syntheticB=E.syntheticPopulation({seed:42,patchCount:3,instancesPerPatch:12});
 assert.deepEqual(syntheticA.patches.map(p=>p.instances.map(i=>i.addressKey)),syntheticB.patches.map(p=>p.instances.map(i=>i.addressKey)),'Synthetic addresses are repeatable');
 assert.deepEqual(E.planDraws(syntheticA,camera).commands.map(c=>[c.patch.id,c.lodIndex,c.instances.map(i=>i.seed)]),E.planDraws(syntheticB,camera).commands.map(c=>[c.patch.id,c.lodIndex,c.instances.map(i=>i.seed)]),'Synthetic draw plan is repeatable');
+// Loading and unloading a ground population cannot recompile or dispose the renderer's base programs.
+const deletedPrograms=[];
+const programContext={useProgram(){},bindVertexArray(){},deleteProgram(p){deletedPrograms.push(p);}};
+const basePrograms={opaque:{program:'opaque'},alphaTest:{program:'cutout'}};
+const grovePass=new E.InstancedEnvironmentPass(programContext,{gl:programContext,programs:basePrograms});
+assert.equal(grovePass.programs.opaque,basePrograms.opaque);
+assert.equal(grovePass.programs.alphaTest,basePrograms.alphaTest);
+grovePass.programs.local={program:'local'};
+grovePass.dispose();
+assert.deepEqual(deletedPrograms,['local']);
 console.log(JSON.stringify({status:'PASS',stride:E.STRIDE,prototypeBytes:tree.lods.reduce((n,l)=>n+l.bytes,0),planned:reordered.commands.length,culled:1,syntheticInstances:36}));
