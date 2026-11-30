@@ -37,19 +37,26 @@ const border='border-transport',outfall=border+'/outfall';
       return machine();
     }
     assert.deepEqual((await walkToBypass()).levels,[1,1,1,1]);
-    const aim=await scene.evaluate(async()=>{
+    const servicePosition=await scene.evaluate(async()=>{
       const {rightSign}=await import('./district.mjs'),d=parent.SphereBiomeLibrary.entry('border-transport').transport;
-      const pose=SphereBiome.pose(),s=d.sites.find(s=>s.bay===0);
+      const s=d.sites.find(s=>s.bay===0);
       const {station}=await parent.SphereStageFrame.stationExterior(s.address,true);
-      const x=station.address.chainageM+station.routes[0].nearDoor[0]-2.9-pose.eastM;
-      const {wheel}=await import('./maintenance.mjs');
-      const z=-station.widthM/2+2+wheel.z-pose.northM;
-      return {yaw:Math.atan2(x,z),key:rightSign(d)>0?'ArrowLeft':'ArrowRight'};
+      const {plantBoxes,wheel}=await import('./maintenance.mjs');
+      const middleGlass=plantBoxes.find(box=>box[6][0]===-2);
+      return {eastM:station.address.chainageM+station.routes[0].nearDoor[0]+middleGlass[0],
+        northM:-station.widthM/2+2+wheel.z-1.8,strafe:rightSign(d)>0?'KeyA':'KeyD'};
     });
-    await page.keyboard.down(aim.key);
-    try{await page.waitForFunction(yaw=>document.querySelector('#stageFrame iframe').contentWindow.SphereBiome.pose().yaw<=yaw,aim.yaw);}
-    finally{await page.keyboard.up(aim.key);}
     const readPose=()=>scene.evaluate(()=>SphereBiome.pose());
+    // Stand in front of the three glasses. From the side the handwheel can
+    // obscure all three even though its operating prompt is already visible.
+    for(const [key,axis] of [['KeyS','northM'],[servicePosition.strafe,'eastM']]){
+      if((await readPose())[axis]<=servicePosition[axis])continue;
+      await page.keyboard.down(key);
+      try{
+        await page.waitForFunction(({axis,limit})=>document.querySelector('#stageFrame iframe').contentWindow.SphereBiome.pose()[axis]<=limit,{axis,limit:servicePosition[axis]});
+      }finally{await page.keyboard.up(key);}
+    }
+    await frame.locator('#bypass').waitFor({state:'visible'});
     const physicalPose=await readPose();
     const wet=await scene.screenshot();
     await page.keyboard.press('KeyR');
