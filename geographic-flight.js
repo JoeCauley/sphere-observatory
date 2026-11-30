@@ -186,3 +186,13 @@ export function mainPose(state,item,pose,atlas,world){
   return {...state,position:q.map(n=>n*(state.radius-p.altitudeM/1000)),forward,up:norm(cross(right,forward)),
     walkMode:false,walkSurface:false,walkPosition:null,walkVelocity:0,siteId:'',siteAnchor:null,terrainAnchor:null,shadeAttachment:null};
 }
+
+/** Height for braking out of a long shell traverse, in kilometres. */
+export function orbitApproachKm(radius,from,to){
+  const a=Math.hypot(...from),b=Math.hypot(...to);
+  if(!(a>0 && b>0 && radius>0))return 0;
+  const cross=[from[1]*to[2]-from[2]*to[1],from[2]*to[0]-from[0]*to[2],from[0]*to[1]-from[1]*to[0]];
+  const dot=from[0]*to[0]+from[1]*to[1]+from[2]*to[2];
+  const arcKm=radius*Math.atan2(Math.hypot(...cross),dot);
+  return Math.min(radius*.004,arcKm*.018);
+}

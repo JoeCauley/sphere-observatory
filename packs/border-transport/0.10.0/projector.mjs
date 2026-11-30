@@ -15,7 +15,7 @@ export function projector(s) {
   const x=s.routes[0].nearDoor[0]+76+(seed%13),y=s.roofM+roofSlabM,z=36;
   const h=39+span*.16,aperture=span*.61,reach=6000+s.widthM*.2;
   const heads=[-1,1].map(hand=>({hand,x:hand*span*.43,y:h,z:-1,aperture,reach,
-    skew:hand*(.035+(seed%11)*.001),slope:.002+(seed%6)*.00017,spread:.33,thickness:2.2}));
+    skew:hand*(.035+(seed%11)*.001),slope:.002+(seed%6)*.00017,spread:.33,thickness:4.0}));
   const lower=h-4.8,upper=h+3.6,run=(upper-lower)*2.4;
   const decks=[[-span*.65,span*.65,3,11,lower],[-4,4,11,11+run,lower,upper],
     [-span*.57,span*.57,11+run,18+run,upper]];
@@ -54,7 +54,11 @@ export function contributions(p,eye,ray,maxDistance=1e12) {
     if(![[u+36,du],[h.reach-u,-du],[w-l,dw-dl],[w+l,dw+dl],[v+h.thickness/2,dv],[h.thickness/2-v,-dv]]
         .every(([d,s])=>clip(range,d,s)))return 0;
     const mid=(range[0]+range[1])*.5,edge=Math.max(0,w+mid*dw-Math.abs(l+mid*dl));
-    return -Math.expm1(-(range[1]-range[0])*Math.min(1,edge/Math.max(3,h.aperture*.45))*2.4);
+    // Integrate a parabolic light profile across the field thickness. Grazing
+    // rays that clip its face get weaker continuously as their chord shrinks.
+    const profile=t=>Math.max(0,1-(2*(v+dv*t)/h.thickness)**2);
+    const density=(profile(range[0])+4*profile(mid)+profile(range[1]))/6;
+    return -Math.expm1(-(range[1]-range[0])*density*Math.min(1,edge/Math.max(3,h.aperture*.45))*2.4);
   });
   const sum=weights[0]+weights[1],coverage=1-(1-weights[0])*(1-weights[1]);
   return {heads:weights.map(w=>sum?w/sum*coverage:0),coverage};

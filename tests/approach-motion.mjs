@@ -20,3 +20,9 @@ for(const rate of [30,60,144]){
 const held={};for(let i=0;i<123;i++)limitApproach(p,[0,-1,0],250,1/60,held,level,wall);
 assert(Math.abs(held.commandMps-closingSpeed(35,250))<.05);
 console.log('Braking respects the wall, parallel flight and ground clearance at 30, 60 and 144 Hz.');
+
+const {orbitApproachKm}=await import('../geographic-flight.js');
+const radius=149597870.7,start=[radius,0,0];
+assert.equal(orbitApproachKm(radius,start,start),0);
+assert.equal(orbitApproachKm(radius,start,[0,radius,0]),radius*.004);
+assert(Math.abs(orbitApproachKm(radius,start,[radius,2.7,0])-.018*2.7)<1e-9);

@@ -20,7 +20,9 @@ float pathWeight(vec4 head,vec3 direction,float stop,inout float first){
      ||!fanPlane(t,v+opticShape.w*.5,dv)||!fanPlane(t,opticShape.w*.5-v,-dv))return 0.;
   float mid=(t.x+t.y)*.5,edge=max(0.,w+mid*dw-abs(l+mid*dl));
   first=min(first,t.x);
-  return 1.-exp(-(t.y-t.x)*min(1.,edge/max(3.,opticShape.x*.45))*2.4);
+  vec3 depth=2.*(vec3(v)+dv*vec3(t.x,mid,t.y))/opticShape.w;
+  float density=dot(max(vec3(0.),1.-depth*depth),vec3(1.,4.,1.))/6.;
+  return 1.-exp(-(t.y-t.x)*density*min(1.,edge/max(3.,opticShape.x*.45))*2.4);
 }
 float projectedField(vec3 direction,float stop,out float first){
   first=stop;if(!opticsOn)return 0.;

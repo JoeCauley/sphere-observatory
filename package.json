@@ -17,7 +17,7 @@
     "test:meadow:roof": "node tests/meadow-roof-grade-browser.cjs && node tests/roof-meadow-browser.cjs && node tests/station-roof-light-browser.cjs && node tests/station-roof-handoff-browser.cjs && node tests/station-roof-replay-browser.cjs",
     "test:meadow:transitions": "node tests/meadow-station-haze-browser.cjs && node tests/meadow-wall-cold-browser.cjs && node tests/meadow-wall-visibility-browser.cjs && node tests/station-wall-replay-browser.cjs && node tests/pilot-trace-browser.cjs",
     "test:border:browser": "node tests/border-passage-browser.cjs",
-    "test:border:stations": "node tests/border-stations.mjs && node tests/border-transport.mjs && node tests/border-stations-browser.cjs && node tests/station-window-browser.cjs && node tests/border-transport-browser.cjs && node tests/meadow-border-flight-browser.cjs && node tests/border-horizon-browser.cjs && node tests/meadow-wall-cruise-browser.cjs",
+    "test:border:stations": "node tests/border-stations.mjs && node tests/border-transport.mjs && node tests/border-stations-browser.cjs && node tests/station-window-browser.cjs && node tests/border-transport-browser.cjs && node tests/meadow-border-flight-browser.cjs && node tests/border-horizon-browser.cjs && node tests/meadow-wall-cruise-browser.cjs && node tests/projector-approach-browser.cjs",
     "test:shade:fractures": "node tests/shade-fractures.cjs && node tests/shade-fracture-light-browser.cjs",
     "test:transit": "node tests/transit-status-browser.cjs",
     "test:pack": "node tests/biome-pack.mjs",

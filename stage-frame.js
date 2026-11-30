@@ -387,7 +387,10 @@
       return P.radius * (1 - Math.max(...routes.map(r => r.radius)));
     } catch { return Infinity; }
   }
-  const flightPose = P => { const km = Math.min(altitudeOf(P), clearKm(P) * FLIGHT_PART); return { ...withHeight(P, km), radius: P.radius }; };
+  const flightPose = (P, approachKm=0) => {
+    const km=Math.min(Math.max(altitudeOf(P),approachKm),clearKm(P)*FLIGHT_PART);
+    return {...withHeight(P,km),radius:P.radius};
+  };
 
   // Prepare the predicted view without moving the pilot or its Atlas marker.
   async function rehearse(P, km, limitMs) {
@@ -1157,7 +1160,9 @@
     const started = performance.now();
     for (;;) {
       const x = Math.min(1, (performance.now() - started) / duration);
-      const e = x * x * (3 - 2 * x);
+      // Zero angular acceleration at both ends gives the border time to
+      // cross the image before individual wall sections become visible.
+      const e = x*x*x*(10+x*(-15+6*x));
       const pose = arcPose(A, B, e, peakKm);
       try { setFlightView({ ...window.SphereApp.getState(), position: pose.position, forward: pose.forward, up: pose.up }); }
       catch (error) { console.warn('Stage frame: flight step refused', error); break; }
@@ -1360,7 +1365,14 @@
       // Both overview poses come from the library; Main sits at A under the scene.
       label('Plotting a course to ' + target.scene.name);
       let A, B;
-      try { const s=window.SphereApp.getState();overB=library().overviewPose(target.item,s);B=flightPose(overB);A=flightPose(library().overviewPose(library().entry(here.id),s)); }
+      try {
+        const s=window.SphereApp.getState(),overA=library().overviewPose(library().entry(here.id),s);
+        overB=library().overviewPose(target.item,s);
+        // An Atlas station overview is only 1,000 km high. Astronomy-scale
+        // tangential motion must settle before the pilot descends onto its wall.
+        const approach=geography.orbitApproachKm(s.radius,overA.position,overB.position);
+        A=flightPose(overA,approach);B=flightPose(overB,approach);
+      }
       catch (error) { throw Error('Main could not plot that course. ' + error.message); }
       here.frame.contentWindow?.focus();
       // While this scene lifts off, Main rehearses the low views at both ends behind it.

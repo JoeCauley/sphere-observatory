@@ -14,6 +14,11 @@ for(const b of d.sites.filter(commissioned)){
  assert.equal(contributions(p,chart(upper),[0,1,0]).coverage,0);
  assert.equal(contributions(p,chart(st),[0,1,0],.25).coverage,0);
  assert.equal(contributions(p,chart(st),[0,-1,0]).coverage,0);
+ const head=p.heads[0],u=3,limit=head.y+head.slope*u+head.thickness*.5;
+ const edgeHeight=d=>[p.x+head.x+u*head.skew,p.y+limit-d,p.z+head.z-u];
+ const onset=[0,.02,.1,.4].map(depth=>contributions(p,edgeHeight(depth),[0,1,0]).coverage);
+ assert(onset.every((value,i)=>!i || value>=onset[i-1]));
+ assert(onset[1]<.02 && onset[3]>onset[2],'A grazing optical chord must enter continuously');
  const left=meter(p,chart(st)),right=meter(p,[p.x+p.span*.47,st.altitudeM,p.z+7]);
  assert(right.heads[1]>left.heads[1]);
  let at=st;
