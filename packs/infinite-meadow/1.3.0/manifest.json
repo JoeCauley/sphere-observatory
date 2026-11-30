@@ -311,8 +311,8 @@
     },
     {
       "path": "../../kit/local-air.mjs",
-      "bytes": 4765,
-      "sha256": "77444c5d79cd6b6ce0053fc09963e6d0b5a8a25aa7dfd4e4d705b15a7a40c768"
+      "bytes": 4989,
+      "sha256": "892873e775f7bfe2b47d0174f05d72eca0502ac0b47cd35cd178b8c901964ee9"
     },
     {
       "path": "../../kit/field-display.mjs",
