@@ -47,11 +47,21 @@ async function main(){
     async function shade(time,shades=true){
       await page.evaluate(({time,shades})=>{const s=SphereApp.getState();s.time=time;s.playing=false;s.routeShades=shades;SphereApp.setState(s);SphereApp.setPlaying(false);},{time,shades});
       await page.waitForFunction(t=>document.querySelector('#stageFrame iframe')?.contentWindow?.SphereBiome?.inspect().light?.time===t,time,{polling:100});
-      return frame.locator('body').evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>{
-        const gl=document.querySelector('canvas').getContext('webgl2'),pixel=new Uint8Array(4);
-        gl.readPixels(gl.drawingBufferWidth>>1,Math.floor(gl.drawingBufferHeight*.79),1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
-        resolve({...SphereBiome.inspect().light,sky:[...pixel],error:gl.getError()});
-      })));
+      const canvas=frame.locator('canvas').first();
+      const light=await canvas.evaluate(el=>({...SphereBiome.inspect().light,error:el.getContext('webgl2').getError()}));
+      const rect=await canvas.boundingBox();
+      // Local geometry can leave the sky transparent for the shared shell behind it.
+      // Measure the same upper-centre sightline in the browser's completed picture.
+      const clip={x:Math.floor(rect.x+rect.width*.5)-3,y:Math.floor(rect.y+rect.height*.21)-3,width:7,height:7};
+      const png=await page.screenshot({clip});
+      const sky=await page.evaluate(async data=>{
+        const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+        const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+        const surface=new OffscreenCanvas(1,1),ctx=surface.getContext('2d');
+        ctx.drawImage(bitmap,0,0,1,1);bitmap.close();
+        return [...ctx.getImageData(0,0,1,1).data];
+      },png.toString('base64'));
+      return {...light,sky};
     }
     const full=await shade(0),partial=await shade(132000),dark=await shade(132300),off=await shade(132301,false);
     const expected=await page.evaluate(async()=>{

@@ -118,7 +118,8 @@ function advanceGroveFlight(dt){
   if(a.phase==='settle'){
     const t=Math.min(1,a.elapsed/1.1),k=t*t*(3-2*t),dyaw=Math.atan2(Math.sin(a.goal.yaw-a.start.yaw),Math.cos(a.goal.yaw-a.start.yaw));
     pose={...pose,yaw:a.start.yaw+k*dyaw,pitch:a.start.pitch+(a.goal.pitch-a.start.pitch)*k};
-    if(t===1){manual={...pose};save();finish('arrived');}return;
+    if(t===1)finish('arrived');
+    return;
   }
   const t=Math.min(1,a.elapsed/a.duration),e=t*t*(3-2*t);
   pose={...a.start,mode:'flight'};
@@ -144,7 +145,11 @@ function ascend({toAltitudeM}={}){
   if(Math.abs(pose.altitudeM-toAltitudeM)<.02&&pose.pitch<=-1.4)return Promise.resolve('revealed');
   if(script)finish('taken-over');
   const opening=jungleOpening(pose);if(!opening)return Promise.resolve('blocked');
-  if(forest?.network&&pose.mode==='walk'){safeLift={from:{...pose},opening:{...opening}};manual={...pose};save();}
+  if(forest?.network&&pose.mode==='walk'){
+    // A scripted lift records its clear opening beside the last manual viewpoint.
+    safeLift={from:{...manual},opening:{...opening}};
+    save();
+  }
   return new Promise(resolve=>{
     if(Math.hypot(opening.eastM-pose.eastM,opening.northM-pose.northM)>.14){groundLeg(opening,toAltitudeM,false,resolve);return;}
     skyLeg(pose,{...pose,altitudeM:toAltitudeM,pitch:-1.49,mode:'flight'},false,resolve);
@@ -290,7 +295,10 @@ async function start(){
   manual={...pose};
   forest=item.occurrence.tree?host.SphereGround.forestStand(stateAt(pose)):null;
   if(params.get('arrival')==='air'){
-    const foot=forest?.network&&pose.mode==='walk'?{...pose}:null;
+    // A hosted grove visit can return to a surveyed floor. An unsolicited
+    // airborne entry can hover above the grove until its pilot chooses to land.
+    const returnToFloor=realHost||!!safeLift?.from;
+    const foot=returnToFloor&&forest?.network&&pose.mode==='walk'?{...pose}:null;
     const aperture=foot&&safeLift?.from&&Math.hypot(pose.eastM-safeLift.from.eastM,pose.northM-safeLift.from.northM,pose.altitudeM-safeLift.from.altitudeM)<.5?safeLift.opening:pose;
     const end=foot?{...aperture,mode:'walk'}:{...pose,mode:'flight',altitudeM:Math.max(floor(stateAt(pose))+5,pose.altitudeM)};
     const height=Number(params.get('fromM'))||24000;
