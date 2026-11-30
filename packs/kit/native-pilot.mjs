@@ -27,7 +27,7 @@ function habitatPoint(p,safe){
   const ll=districtLocation(district,safe.eastM,safe.northM);
   return {...p,...project(item.occurrence,ll.latitude,ll.longitude,district.origin.radiusM),altitudeM:safe.altitudeM};
 }
-const airMemory={};
+const airMemory={};let airStand=null,bankSource=[0,0,0];
 function stateAt(p){const s=cameraState(host,item,p);s.fov=entry?.horizontalFov??s.fov;return s;}
 function nativeView(){
   const s=stateAt(pose);
@@ -208,9 +208,11 @@ function tick(time){
   const {width,height,adaptiveScale}=app.previewViewport(canvas.getBoundingClientRect(),time,moving);
   const stamp=[pose.mode,pose.eastM,pose.northM,pose.altitudeM,pose.yaw,pose.pitch,app.sceneSeconds,app.viewRevision,width,height].join('/');
   if(forest?.network||dirty||stamp!==lastPaint||app.renderer.needsFrame||host.SphereFieldCamera?.need(canvas)){
-    const origin=forest?.network?.pool??forest?.network?.bank;
-    const groundY=forest?.network ? floor(stateAt(pose)) : 0;
-    const source=Array.isArray(origin)?[origin[0],groundY+3,origin[1]]:[0,groundY,0];
+    if(forest!==airStand){
+      airStand=forest;const bank=forest?.network?.bank;
+      bankSource=bank?[bank[0],floor(stateAt({...pose,eastM:bank[0],northM:bank[1]}))+3,bank[1]]:[0,0,0];
+    }
+    const source=bankSource;
     const runtime=host.SphereAir;
     const kind=item.occurrence.biome===1?'super-jungle':item.packId?.includes('marsh')?'rustwater-marsh':item.packId;
     const air=runtime?.airCamera(airMemory,kind,pose,host.SphereApp.sceneSeconds,{source,weather:!runtime.disabled});

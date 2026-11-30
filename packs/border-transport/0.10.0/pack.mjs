@@ -367,7 +367,7 @@ window.SphereBiome={id,version,contract:'sphere-biome/1',ready,arrived,begin,asc
         mouth.depth>reach || mouth.depth < -apronRunM))return null;
     return stage?.stationFrontages(district,station,mouth.route)[mouth.side];
   },
-  inspect:()=>({frames,draws,projector:projectorReading(),veil:0,scripted:!!script,held,station:station?.address.key,layout:station?.layout,locked:record?.locked??false,
+  inspect:()=>({frames,draws,display:view.display,projector:projectorReading(),veil:0,scripted:!!script,held,station:station?.address.key,layout:station?.layout,locked:record?.locked??false,
     bridge:view.bridge,habitatWindow:view.habitatWindow,
     maintenance:valveFace()?{face:valveFace(),...view.drains.read(valveFace(),Date.now()/1000)}:null,
     wall:view.wall,geometryBytes:view.geometryBytes,group:group.id,time,uploads:view.uploads,residentStations:previews.size,pace:Number(el('pace').value),blocked:message,error:issue})};

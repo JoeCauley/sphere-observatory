@@ -1,3 +1,4 @@
+import {FieldDisplay} from '../../kit/field-display.mjs';
 import {airCamera,drawAir,retireAir} from '../../kit/air-camera.mjs';
 import {R,cameraBasis,poseFrame,toGlobal,renderOrigin,smooth} from './coordinates.js';
 import {terrain,terrainPhases,landmarks,sceneLight,clearance,TUFTS_PER_TILE,GROUND_DATUM} from './model.js';
@@ -369,7 +370,7 @@ export class Renderer {
   }
   get atlasCanvas(){return this.atlasPreview??=createGrassAtlas();}
   dispose(){
-    const gl=this.gl;
+    this.output?.dispose();retireAir(this.gl);const gl=this.gl;
     if(this.atlasPreview){this.atlasPreview.width=0;this.atlasPreview.height=0;this.atlasPreview=null;}
     for(const slot of [this.nativeTexture,this.placedTexture])if(slot)gl.deleteTexture(slot.texture);
     this.vergeView?.dispose();
@@ -426,12 +427,14 @@ export class Renderer {
     const incoming=this.lightAt?.(p);
     const {reveal,canopyDaylight,interiorDaylight}=sceneLight(state,incoming?.direct??1);
     this.light={time:incoming?.time??null,direct:incoming?.direct??1,canopyDaylight,interiorDaylight};
-    gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.DITHER);gl.depthMask(true);gl.clearColor(0,0,0,this.joinedSurface?0:1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);this.common(this.screen,p);
+    if(this.joinedSurface)this.output??=new FieldDisplay(gl,host);
+    const [width,height]=this.output?.begin(this.canvas.width,this.canvas.height)??[this.canvas.width,this.canvas.height];
+    gl.viewport(0,0,width,height);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.DITHER);gl.depthMask(true);gl.clearColor(0,0,0,this.joinedSurface?0:1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);this.common(this.screen,p);
     const view=this.backdrop?.(p);this.bindBackdrop(view);
     this.uniform(this.screen,'uJoinedSurface',1,this.joinedSurface?1:0);
     this.uniform(this.screen,'uDirect',1,incoming?.direct??1);
     const f=view??poseFrame(p);for(const [key,value] of [['uEast',f.east],['uNorth',f.north],['uRadial',f.radial]])this.uniform(this.screen,key,3,value);
-    this.uniform(this.screen,'uBorder',4,this.borderView||[0,0,0,0]);this.uniform(this.screen,'uWallMeshReach',1,this.borderMap?85000:0);this.uniform(this.screen,'uResolution',2,[this.canvas.width,this.canvas.height]);this.uniform(this.screen,'uArc',2,[p.eastM,p.northM]);
+    this.uniform(this.screen,'uBorder',4,this.borderView||[0,0,0,0]);this.uniform(this.screen,'uWallMeshReach',1,this.borderMap?85000:0);this.uniform(this.screen,'uResolution',2,[width,height]);this.uniform(this.screen,'uArc',2,[p.eastM,p.northM]);
     for(const [key,value] of [['uAltitude',p.altitudeM],['uReveal',reveal],['uDaylight',canopyDaylight],['uInteriorLight',interiorDaylight]])this.uniform(this.screen,key,1,value);
     gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);
     let calls=1,triangles=1;gl.enable(gl.DEPTH_TEST);this.common(this.mesh,p);

@@ -1,3 +1,4 @@
+import {FieldDisplay} from '../../kit/field-display.mjs';
 import {commissioned,projector,addProjector,meter} from './projector.mjs';
 import {opticsGLSL,opticalProgram,opticalUniforms} from './optical-field.mjs';
 import {wallWindow,wallCamera} from './wall-stream.mjs';
@@ -915,6 +916,7 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
   const hand=district?rightSign(district):1;
   const gl=canvas.getContext('webgl2',{antialias:true,alpha:composite||cavityBackdrop,preserveDrawingBuffer:capture});
   if(!gl)throw Error('The crossing view requires WebGL 2.');
+  const output=!shared && !composite && cavityBackdrop?new FieldDisplay(gl,window.parent):null;
   let instruments=null;
   function link(v,f){
     const p=gl.createProgram();
@@ -1001,6 +1003,7 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
   }
   return {
     get wall(){return wallTile && {...wallTile,faces:wallFaces,bytes:wallFaces*faceFloats*4+24,hallFaces:fixed,freightFaces:freight,lod:distant==='plain'?'wall':distant?'shell':'hall'};},
+    get display(){return output?.inspect();},
     get uploads(){return uploads;},
     get bridge(){return door?.stats;},
     get roofBackdropWeight(){return roofBackdropWeight;},
@@ -1021,7 +1024,7 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
       requestedExterior=exteriorOnly;
       if(district && !exteriorOnly && instrumentStation!==s){instruments=drainBank(s.address.key,localStorage);instrumentStation=s;}
     },
-    dispose(){if(optics)gl.deleteProgram(optics);if(opticBuffer)gl.deleteBuffer(opticBuffer);door?.dispose();habitat?.reset();pictures?.dispose();releasePlants();gl.deleteBuffer(hallBuffer);gl.deleteBuffer(cargoBuffer);if(wallBuffer)gl.deleteBuffer(wallBuffer);gl.deleteVertexArray(vao);gl.deleteProgram(program);if(sky)gl.deleteProgram(sky);
+    dispose(){output?.dispose();if(optics)gl.deleteProgram(optics);if(opticBuffer)gl.deleteBuffer(opticBuffer);door?.dispose();habitat?.reset();pictures?.dispose();releasePlants();gl.deleteBuffer(hallBuffer);gl.deleteBuffer(cargoBuffer);if(wallBuffer)gl.deleteBuffer(wallBuffer);gl.deleteVertexArray(vao);gl.deleteProgram(program);if(sky)gl.deleteProgram(sky);
       if(composite)gl.getExtension('WEBGL_lose_context')?.loseContext();},
     draw(s,eye,yaw,pitch,time,idPass=false,direct=1,camera=null){
       const x=eye[0]+s.address.chainageM,z=eye[2]-s.widthM/2;
@@ -1044,7 +1047,9 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
         const scale=Math.min(1.5,window.devicePixelRatio||1),w=camera?.width??Math.max(1,Math.round(canvas.clientWidth*scale)),h=camera?.height??Math.max(1,Math.round(canvas.clientHeight*scale));
         if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
       }
-      const w=camera?.width??canvas.width,h=camera?.height??canvas.height,focal=camera?.focal??1.428148;
+      const ow=camera?.width??canvas.width,oh=camera?.height??canvas.height;
+      const [w,h]=output?.begin(ow,oh)??[ow,oh],focal=camera?.focal??1.428148;
+      if(output?.quality)camera={...camera,framebuffer:output.framebuffer,width:w,height:h};
       gl.viewport(0,0,w,h);gl.disable(gl.BLEND);gl.depthMask(true);
       const co=Math.cos(yaw),si=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
       const right=camera?.right??[hand*co,0,-hand*si],up=camera?.up??[-si*sp,cp,-co*sp],forward=camera?.forward??[si*cp,sp,co*cp];
@@ -1188,7 +1193,7 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
       }
       drawBodies();
       if(fading){gl.disable(gl.BLEND);gl.disable(gl.STENCIL_TEST);gl.stencilMask(0xff);gl.depthFunc(gl.LESS);}
-      if(distant){gl.bindVertexArray(null);return;}
+      if(distant){gl.bindVertexArray(null);output?.finish();return;}
       const patch=!idPass && plantPatch(s,district,eye,faces);
       if(!patch){if(plantBuffer)releasePlants();}
       else{
@@ -1211,7 +1216,7 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
         const handledRoute=door?.pending||door?.error?null:door?.route;
         pictures.draw(pictureCamera,yaw,pitch,direct,camera?.framebuffer??null,handledRoute);
       }
-      gl.bindVertexArray(null);
+      gl.bindVertexArray(null);output?.finish();
     }
   };
 }

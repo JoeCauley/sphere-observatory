@@ -16,7 +16,7 @@ class AtlasLease extends ResourceLease {
           format!==gl.RGBA || !Number.isSafeInteger(width) || width<=0 || !Number.isSafeInteger(height) || height<=0)
         throw Error('Unsupported survey texture allocation');
       const size=width*height*stride,tex=gl.getParameter(gl.TEXTURE_BINDING_2D),owned=this.live.get('textures');
-      if(!owned.has(tex) || !ArrayBuffer.isView(data) || data.byteLength!==size)throw Error('Invalid survey texture upload');
+      if(!owned.has(tex) || !(data===null && internal===gl.RGBA8) && (!ArrayBuffer.isView(data) || data.byteLength!==size))throw Error('Invalid survey texture upload');
       const total=this.textureBytes()-owned.get(tex)+size;
       if(total>budget.gpuTextureBytes)throw Error('Survey texture budget exceeded');
       upload(...args);owned.set(tex,size);this.peakTextureBytes=Math.max(this.peakTextureBytes,total);

@@ -77,7 +77,7 @@
   "budgets": {
     "residentInstances": 1,
     "gpuBufferBytes": 8388608,
-    "gpuTextureBytes": 100352,
+    "gpuTextureBytes": 67108864,
     "stageCells": 81,
     "sourceBytes": 2097152
   },
@@ -85,13 +85,13 @@
   "assets": [
     {
       "path": "app.js",
-      "bytes": 51293,
-      "sha256": "30473e8ddaf5a27a91883580f963e0d771b64b737301a0ca9fd3f9b99c36aef6"
+      "bytes": 51463,
+      "sha256": "4ae807a8e64f348035b6f895dcd5ad8278cdb75735352f1123c5e191a4840be9"
     },
     {
       "path": "atlas-lease.js",
-      "bytes": 1986,
-      "sha256": "852e214dceb53bb6ee9a942f0ffe9e675289fd43e2cf0c3a2467b334fee1b32b"
+      "bytes": 2029,
+      "sha256": "bb08ad1453288f969e46d611d7c558b9598066b3a34562dc3da965b06aca4766"
     },
     {
       "path": "coordinates.js",
@@ -170,8 +170,8 @@
     },
     {
       "path": "renderer.js",
-      "bytes": 37918,
-      "sha256": "251c7fd8ea9736e918bac825edacac705e681a6119e2babd15bf880c318948fe"
+      "bytes": 38160,
+      "sha256": "5effe9e8f174e100cdbdeec0fd4473e6d0eb829fda4b0753b93275eae1602929"
     },
     {
       "path": "style.css",
@@ -313,6 +313,11 @@
       "path": "../../kit/local-air.mjs",
       "bytes": 4151,
       "sha256": "120af05bad5ff326094d9e1d456f81710cc42f0e438c12cf52a10d356d8a11ba"
+    },
+    {
+      "path": "../../kit/field-display.mjs",
+      "bytes": 2052,
+      "sha256": "2366bf5cd00ab4289c74e3374b374665343658a7830e3d3547c7d93399ceb065"
     }
   ]
 }

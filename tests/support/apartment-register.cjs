@@ -8,7 +8,7 @@ const installed=[
 ].map(i=>({...i,packId:i.id,radiusKm:8703251.325625846}));
 function fixture(source,{empty=false}={}){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'orchard-pilot-')),file=path.join(dir,'installed.json');
-  if(source){fs.copyFileSync(source,file);if(fs.existsSync(source+'.border-atlas'))fs.cpSync(source+'.border-atlas',file+'.border-atlas',{recursive:true});}
+  if(source){fs.copyFileSync(source,file);for(const suffix of ['.border-atlas','.furnishings'])if(fs.existsSync(source+suffix))fs.cpSync(source+suffix,file+suffix,{recursive:true});}
   else if(!empty)fs.writeFileSync(file,JSON.stringify({schema:1,worlds:{[world]:{parameters,installed,marks:[]}}}));
   return {dir,file};
 }

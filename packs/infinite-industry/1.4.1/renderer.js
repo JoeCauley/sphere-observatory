@@ -1,3 +1,4 @@
+import {FieldDisplay} from '../../kit/field-display.mjs';
 // Meadow owns the shell, camera and sky. The replaceable field view draws solid
 // Industry geometry into the same WebGL context and reads the simulation pose.
 import {Renderer} from '../../infinite-meadow/1.0.0/renderer.js';
@@ -68,7 +69,9 @@ export class IndustryRenderer extends Renderer {
    const b=new Batch(gl,packet.vertices);this.batchNear.set(key,b);
   }
   this.environment.pose={...p};this.environment.windTime=state.processTime;
-  const aspect=this.canvas.width/this.canvas.height,clearance=p.altitudeM-DATUM_M;
+  this.output??=new FieldDisplay(gl,host);
+  const [width,height]=this.output.begin(this.canvas.width,this.canvas.height);
+  const aspect=width/height,clearance=p.altitudeM-DATUM_M;
   // The slab pass is opaque. Restrict shell shading to rays that can reach the
   // horizon. The outermost screen corner is the longest ray for this lens.
   let skip=0;
@@ -83,7 +86,7 @@ export class IndustryRenderer extends Renderer {
   }
   let m={};
   if(this.joinedSurface){
-   gl.viewport(0,0,this.canvas.width,this.canvas.height);
+   gl.viewport(0,0,width,height);
    gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   }else{
@@ -116,6 +119,7 @@ export class IndustryRenderer extends Renderer {
    const view=mill();if(view.ready){this.millView??=new MillView(gl);this.millView.draw(field,view);}
   }else if(this.millView){this.millView.dispose();this.millView=null;}
   if(this.joinedSurface)drawAir(gl,air.field,{eye:air.eye,...field.basis,focal:[1.428148/aspect,1.428148],depth:[1,Math.log2(1000001)]});
+  this.output.finish();
   this.trianglesPeak=Math.max(this.trianglesPeak,this.actualTriangles);
   this.info.plants=field.sectors.length+' instanced factory types, '+(field.shown??0)+' detailed hexes in view';
   this.info.ownedGpuBufferBytes=this.lease.inspect().bufferBytes;
@@ -125,7 +129,7 @@ export class IndustryRenderer extends Renderer {
    residentZones:this.batchNear.size,origin:sharedFrame.origin};
  }
  dispose(){
-  retireAir(this.gl);this.millView?.dispose();this.transferBars?.dispose();this.field.dispose();
+  this.output?.dispose();retireAir(this.gl);this.millView?.dispose();this.transferBars?.dispose();this.field.dispose();
   for(const map of [this.batchNear,this.batchMiddle,this.batchFar]){for(const b of map.values())b.dispose();map.clear();}
   this.groundBatch.dispose();this.motionBatch.dispose();this.emptyStage.tiles.clear();this.queries.length=0;
   for(const [name,original] of Object.entries(this.bufferMethods))this.gl[name]=original;

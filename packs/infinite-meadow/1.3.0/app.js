@@ -370,13 +370,13 @@ function tick(t){
     const yaw=Math.atan2(a*e+b*n,c*e+d*n);
     const r=exterior.reveal,opacity=lastWallOpacity*r*r*(3-2*r);
     if(opacity>0)exterior.view.draw(exterior.station,[local.eastM-row.site.x,p.altitudeM-GROUND_DATUM,local.northM+exterior.station.widthM/2],yaw,p.pitch,
-      parent.SphereApp.sceneSeconds,false,renderer.light?.direct??1,{near:renderer.near2/2,focal:renderer.focal,opacity});
+      parent.SphereApp.sceneSeconds,false,renderer.light?.direct??1,{near:renderer.near2/2,focal:renderer.focal,opacity,width:renderer.output.internal[0],height:renderer.output.internal[1],framebuffer:renderer.output.framebuffer});
     // Advance on presented frames so a compile stall or a background tab
     // cannot consume the entire reveal before the next image.
     exterior.reveal=Math.min(1,r+Math.min(.05,Math.max(0,rawDt))/.65);
   }
   stageHost?.presentCamera?.(window,window.SphereBiome.pose(),canvas.width/canvas.height,renderer.focal);
-  if(stageHost)parent.SphereFieldCamera?.submit(canvas);
+  renderer.output?.finish();if(stageHost)parent.SphereFieldCamera?.submit(canvas);
   drawVeil(t);if(drawn<3 && (!wall?.opacity||exterior) && ++drawn===3)resolveReady();if(completed)compareReturn(completed);
   const counts=residency.counters();const row={frame,rendererFrame:m.rendererFrame,stageVersion:residency.version,timestamp:t,intervalMs:rawDt*1000,prepareMs,renderCpuMs:m.renderCpuMs,gpuMs:m.gpuMs,gpuSampleFrame:m.gpuSampleFrame,gpuDisjoint:m.gpuDisjoint,gpuResolved:m.gpuResolved,drawCalls:m.drawCalls,uploadBytes:m.uploadBytes,descriptorBytes:m.descriptorBytes,gpuBufferBytes:m.gpuBytes,gpuTextureBytes:m.gpuTextureBytes,grassboxInstances:m.grassboxInstances,grassboxBlades:m.grassboxBlades,grassCenter:m.grassCenter,windTime:state.windTime,originId:m.originId,reveal:m.reveal,interiorDaylight:m.interiorDaylight,terrainAlpha:m.terrainAlpha,heroCenter:m.heroCenter,terrainRadiusM:m.terrainRadiusM,pose:{...state.pose},global:toGlobal(state.pose),address:address(state.pose),required:residency.required.length,ready:counts.ready,retainedTufts:counts.tufts,submittedTufts:m.instanceCount,collisionClearanceM:clearance(state.pose),speedMps:flightMotion.speedMps,skimming:state.skimEnabled,skimTargetClearanceM:state.skimClearanceM,movementM:Math.hypot(state.pose.eastM-lastPose.eastM,state.pose.northM-lastPose.northM,state.pose.altitudeM-lastPose.altitudeM),stage};
   row.levelCruising=!!flightMotion.level;row.levelHeadingRad=flightMotion.level?.headingRad??null;row.levelAltitudeM=flightMotion.level?.altitudeM??null;row.levelPhase=flightMotion.level?(flightMotion.level.elapsedS<flightMotion.level.entrySeconds?'climbing':'level'):null;row.groundEyeClearanceM=clearance(state.pose)+1.7;
@@ -397,7 +397,7 @@ window.SphereBiome={contract:'sphere-biome/1',id:'infinite-meadow',version:'1.3.
   bridgeSettings,pose:()=>({...state.pose,altitudeM:above(state.pose)}),   // height above the meadow datum
   ascend,begin(){if(script?.held)script.held=false;return arrived;},save(){try{persist();return true;}catch{return false;}},
   dispose(){window.dispatchEvent(new Event('pagehide'));},air:()=>({profile:'meadow-mist',haze:[],blind:blindOf(state)}),
-  inspect:()=>{const b=blindOf(state);return {air:renderer.airMemory?.reading,verge:renderer.stationApron?.row.verge?.home.id??null,exteriorStation:exterior?.station.address.key??null,light:renderer.light,veil:b?+veilAt(b,above(state.pose)).toFixed(3):0,reveal:+sceneLight(state).reveal.toFixed(3),frames:frame,surfaceEdge:chart?.edge??null,rangeM:chart?course(state.pose,chart).distanceM:null,levelCruising:!!flightMotion.level,scripted:!!script,held:!!script?.held,ready:residency.ready,drawCalls:metrics.at(-1)?.drawCalls??null};}};
+  inspect:()=>{const b=blindOf(state);return {display:renderer.output?.inspect(),air:renderer.airMemory?.reading,verge:renderer.stationApron?.row.verge?.home.id??null,exteriorStation:exterior?.station.address.key??null,light:renderer.light,veil:b?+veilAt(b,above(state.pose)).toFixed(3):0,reveal:+sceneLight(state).reveal.toFixed(3),frames:frame,surfaceEdge:chart?.edge??null,rangeM:chart?course(state.pose,chart).distanceM:null,levelCruising:!!flightMotion.level,scripted:!!script,held:!!script?.held,ready:residency.ready,drawCalls:metrics.at(-1)?.drawCalls??null};}};
 host.frame(tick);status(script?'Arriving from the air · your place here is kept':'Walk the meadow, then lift off from wherever you stop');
 
 

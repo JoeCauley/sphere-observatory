@@ -3,10 +3,16 @@
 'use strict';
 const vertex='#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}';
 class SpatialUpscaler{
- constructor(gl){
+ constructor(gl,{alpha=false}={}){
   this.gl=gl;this.programs=[];this.targets=[];
   try{
-   for(const fragment of [root.SphereFsrShaders.easu,root.SphereFsrShaders.rcas]){
+   for(const [i,source] of [root.SphereFsrShaders.easu,root.SphereFsrShaders.rcas].entries()){
+    // A pack's transparent pixels carry the live cavity. Preserve their coverage
+    // through both passes using the same pixel-centre transform as EASU.
+    const fragment=alpha?(i===0?source.replace('fsrColor = vec4(pix, 1.0);',
+      'float a=texture(textureSampler,(gl_FragCoord.xy*con0.xy)/vec2(textureSize(textureSampler,0))).a; fsrColor=vec4(min(pix,vec3(a)),a);'):
+      source.replace('fsrColor = vec4(pixR, pixG, pixB, 1.0);',
+      'float a=texelFetch(textureSampler,ivec2(gl_FragCoord.xy),0).a;fsrColor=vec4(clamp(vec3(pixR,pixG,pixB),vec3(0.),vec3(a)),a);')):source;
     const program=gl.createProgram();this.programs.push(program);
     for(const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
      const shader=gl.createShader(type);try{

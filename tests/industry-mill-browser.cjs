@@ -52,8 +52,10 @@ async function launchQA(){
    const folder=path.join(dir,name);await fs.mkdir(folder);const file=path.join(folder,'atlas.json');
    if(seed){
      await fs.copyFile(seed,file);
-     try{await fs.cp(seed+'.border-atlas',file+'.border-atlas',{recursive:true});}
-     catch(error){if(error.code!=='ENOENT')throw error;}
+      for(const suffix of ['.border-atlas','.industry-mills']){
+       try{await fs.cp(seed+suffix,file+suffix,{recursive:true});}
+       catch(error){if(error.code!=='ENOENT')throw error;}
+      }
    }
    return file;
  }

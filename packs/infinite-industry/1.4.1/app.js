@@ -150,7 +150,7 @@ export function mountPack(host){
   pose:()=>({...state.pose,altitudeM:state.pose.altitudeM-DATUM_M}),   // height above the works' ground
   ascend,begin(){if(script?.held)script.held=false;return arrived;},save(){try{persist();return true;}catch{return false;}},
   dispose(){window.dispatchEvent(new Event('pagehide'));},air:()=>({...structuredClone(AIR),blind:stage?null:AIR.blind}),
-  inspect:()=>({air:renderer.airMemory?.reading,ready:preparation.resident.size>0,veil:+veilAt(stage?null:AIR.blind,state.pose.altitudeM-DATUM_M).toFixed(3),frames:frame,scripted:!!script,held:!!script?.held,lod:metrics[metrics.length-1]?.lod??null,drawCalls:metrics[metrics.length-1]?.drawCalls??null})};
+  inspect:()=>({display:renderer.output?.inspect(),air:renderer.airMemory?.reading,ready:preparation.resident.size>0,veil:+veilAt(stage?null:AIR.blind,state.pose.altitudeM-DATUM_M).toFixed(3),frames:frame,scripted:!!script,held:!!script?.held,lod:metrics[metrics.length-1]?.lod??null,drawCalls:metrics[metrics.length-1]?.drawCalls??null})};
  $('exportEvidence').onclick=()=>download(new Blob([JSON.stringify(inspect(),null,2)],{type:'application/json'}),'Sphere-Infinite-Industry-II001-evidence.json');
  function finishRecording(){if(!recording)return;const active=recording;recording=null;$('record').textContent='Record walking route';active.stop();}
  $('record').onclick=()=>{if(measurement)return;if(recording){finishRecording();return;}if(!canvas.captureStream||typeof MediaRecorder==='undefined'){status('Recording unavailable in this browser.');return;}

@@ -192,6 +192,11 @@
     window.SphereFrameFallback?.install(child);
     watchKeys(child);
     window.SphereFieldCamera?.bind(child);
+    child.addEventListener('keydown',e=>{
+      if(e.code!=='KeyG' || e.repeat || e.ctrlKey || e.altKey || !window.SphereFieldCamera?.active || flying || opening || current?.frame!==frame)return;
+      const fly=frame.parentElement.querySelector('[data-guided-flight]');if(!fly || fly.disabled)return;
+      e.preventDefault();e.stopImmediatePropagation();fly.click();
+    },true);
     child.document.addEventListener('click', event => {
       const target = event.target.closest?.('#leavePack, a[href]');
       if (!target) return;
@@ -240,7 +245,7 @@
       pick.setAttribute('aria-label', 'Destination biome');
       Object.assign(pick.style,{width:'auto',maxWidth:'min(32vw,13rem)',minWidth:'0'});
       for (const other of others) { const option = document.createElement('option'); option.value = other.key??other.item.id; option.textContent = other.scene.name; pick.append(option); }
-      fly.textContent = 'Fly there'; fly.className = 'secondary';
+      fly.textContent = 'Fly there'; fly.className = 'secondary'; fly.dataset.guidedFlight=''; fly.title='Fly to the selected destination (G in world-only view)';
       fly.onclick = () => { const other = others.find(o => (o.key??o.item.id) === pick.value); if (other) flyTo(other); };
       bar.append(pick, fly);
     }
@@ -1664,7 +1669,7 @@
     if(current)close();
     if(mark.passage)return walkGround(mark.passage.near,mark.passage,mark.pose);
     const arrival=await openScene(item.id,'atlas',{entry:{geographic:true,active:false,pose:{...mark.pose},group:mark.group,horizontalFov:mark.fov,verifiedPassage:mark.verifiedPassage}});
-    if(arrival?.status!=='arrived' && arrival?.status!=='taken-over')throw Error('The marked place could not be opened.');
+    if(arrival?.status!=='arrived' && arrival?.status!=='taken-over')throw Error('The marked place could not be opened. '+(arrival?.detail||arrival?.status||'No arrival signal.'));
     return true;
   }
   const lightSamples=new WeakMap();

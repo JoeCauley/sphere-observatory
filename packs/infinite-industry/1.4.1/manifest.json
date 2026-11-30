@@ -64,7 +64,7 @@
   "budgets": {
     "residentInstances": 1,
     "gpuBufferBytes": 201326592,
-    "gpuTextureBytes": 0,
+    "gpuTextureBytes": 67108864,
     "stageCells": 4,
     "sourceBytes": 2097152
   },
@@ -72,8 +72,8 @@
   "assets": [
     {
       "path": "app.js",
-      "bytes": 28053,
-      "sha256": "c53f795e0ecfb3ed0ee7735a1e73104380546bc415be836da92b6f26105154ec"
+      "bytes": 28088,
+      "sha256": "957127fd7d4ee3593b030d34e54bb18f6b55b75131470f58e23cf6d7fcdf669d"
     },
     {
       "path": "ascent.js",
@@ -87,8 +87,8 @@
     },
     {
       "path": "entry.js",
-      "bytes": 1839,
-      "sha256": "d88aceb222097af3eef6e7a723a4bad964ca2f6b40a0c2b782af9dd67e20746a"
+      "bytes": 1870,
+      "sha256": "986be49606a7bd0850f2c0a71179910f0dc6021aa66aa6cbb6f30a2af2217ef8"
     },
     {
       "path": "facility.js",
@@ -152,8 +152,8 @@
     },
     {
       "path": "renderer.js",
-      "bytes": 8821,
-      "sha256": "8d43208aa7be6b2a573f2a5b7edab60347626b7d22a60ff02c98d9ecdf856fc8"
+      "bytes": 9001,
+      "sha256": "41b7f208f71cb12ea161ae054d50abbae672ef500b3207427a6ded7a6ff7a2a8"
     },
     {
       "path": "style.css",
@@ -331,6 +331,16 @@
       "path": "../../kit/local-air.mjs",
       "bytes": 4151,
       "sha256": "120af05bad5ff326094d9e1d456f81710cc42f0e438c12cf52a10d356d8a11ba"
+    },
+    {
+      "path": "../../kit/field-display.mjs",
+      "bytes": 2052,
+      "sha256": "2366bf5cd00ab4289c74e3374b374665343658a7830e3d3547c7d93399ceb065"
+    },
+    {
+      "path": "../../infinite-meadow/1.3.0/atlas-lease.js",
+      "bytes": 2029,
+      "sha256": "bb08ad1453288f969e46d611d7c558b9598066b3a34562dc3da965b06aca4766"
     }
   ],
   "limits": [

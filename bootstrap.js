@@ -18,7 +18,7 @@ try{
  const projectorTrip=query.get('expedition')==='flight';
  const millTrip=query.get('mill')==='R1',apartmentTrip=query.get('apartment')==='1A';
  bar.max=roofTrip||doorTrip||crossing||millTrip||apartmentTrip?5:4;
- window.SphereBuild={version:'1.8.9',status:'unverified-local',release:false};
+ window.SphereBuild={version:'1.9.0',status:'unverified-local',release:false};
  fetch(new URL('build-info.json',scriptBase))
   .then(async response=>{if(response.ok)window.SphereBuild=await response.json();}).catch(()=>{});
  // Ordered classic scripts may download together. Only app construction needs the linked program.
