@@ -10,17 +10,23 @@ function observeFlight(destination) {
   const stage = SphereStageFrame;
   const start = SphereApp.cameraSample().position.slice();
   const trace = window.orchardFlight = {
-    throughDoor: false, lift: null, liftSounds: [], largestPreparationMoveKm: 0,
+    throughDoor: false, lift: null, liftSounds: [], liftGainAtJump: null, largestPreparationMoveKm: 0,
     hiddenReceiverFrames: 0, hiddenReceiverOwnedAtlas: false
   };
-  const voice = SphereStageVoices.lift;
+  const voice = SphereStageVoices.lift, jump = SphereStageVoices.jump;
+  let engine;
   SphereStageVoices.lift = function(...args) {
     trace.liftSounds.push(document.querySelector('#stageFrame iframe')?.contentWindow.SphereBiome?.pose());
+    engine = args[1];
     return voice.apply(this, args);
+  };
+  SphereStageVoices.jump = function(...args) {
+    trace.liftGainAtJump = engine?.gain.value;
+    return jump.apply(this, args);
   };
   let underway = false;
   function sample() {
-    if (!stage.flying && underway) { SphereStageVoices.lift = voice; return; }
+    if (!stage.flying && underway) { SphereStageVoices.lift = voice; SphereStageVoices.jump = jump; return; }
     if (stage.flying) {
       underway = true;
       const frame = document.querySelector('#stageFrame iframe');
@@ -89,6 +95,7 @@ async function stationaryArrival() {
     const cue = flight.liftSounds[0];
     assert(cue.mode === 'flight' && cue.northM > 4 && cue.altitudeM > 1.79 && cue.altitudeM < 3,
       'The ascent sound begins as the pilot gains height above the sidewalk');
+    assert.equal(flight.liftGainAtJump, 0, 'The climb has faded before the crossing charge begins');
     assert(flight.largestPreparationMoveKm < .001, 'Preparing the receiving view must leave the departure camera in place');
     assert(flight.hiddenReceiverFrames > 0 && !flight.hiddenReceiverOwnedAtlas, 'The hidden destination must not own the Atlas position');
     const station = await ready(page, destination);

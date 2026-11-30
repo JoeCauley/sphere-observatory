@@ -710,7 +710,8 @@
     if(!p || (!warm && p.mode!=='flight' && !lowVacuum)){c.frame.style.opacity='1';hideSurvey();return false;}
     const item=library().entry(c.id);if(!item)return false;
     const recipe=c.regional;
-    let weight=optics.layerWeight(recipe.nearM,recipe.farM,p.altitudeM);
+    const band=api.regionalAir??recipe;
+    let weight=optics.layerWeight(band.nearM,band.farM,p.altitudeM);
     if(item.transport && !lowVacuum && !warm && !flying && p.mode==='flight' && p.altitudeM<recipe.nearM){
       const d=item.transport,site=geography.nearestSite(d,p.eastM);
       // Above the roof the same station projects into Main. Reveal the cavity before crossing its facade.
@@ -1156,7 +1157,9 @@
     try {
       const lifting = api.ascend({toAltitudeM, handoff: true});
       watch();
-      return await lifting;
+      const result = await lifting;
+      if (result !== 'revealed' && result !== 'already-airborne') window.SphereStageSound?.finishLift?.();
+      return result;
     } finally { cancelAnimationFrame(frame); }
   }
 
@@ -1228,7 +1231,10 @@
     const began=performance.now(),duration=Math.max(1800,paceMs(high,low)),M=window.SphereMath;
     for(;;){
       if(library().world?.key!==worldKey || (valid && !valid()))return;
-      const t=Math.min(1,(performance.now()-began)/duration),k=t*t*(3-2*t);
+      const elapsed=performance.now()-began;
+      // As the climb levels out, let the engine settle before the jump charges.
+      if(low>high && duration-elapsed<700)window.SphereStageSound?.finishLift?.();
+      const t=Math.min(1,elapsed/duration),k=t*t*(3-2*t);
       const f=norm(mix(start.forward,end.forward,k)),project=u=>norm(add(u,scale(f,-dot(u,f))));
       const u=project(start.up),v=project(end.up),angle=Math.atan2(dot(f,M.cross(u,v)),dot(u,v));
       const h=Math.exp(Math.log(high)+(Math.log(low)-Math.log(high))*k);

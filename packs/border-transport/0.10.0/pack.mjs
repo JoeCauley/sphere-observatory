@@ -145,9 +145,9 @@ function ascend({toAltitudeM=24000}={}){
 }
 function begin(){if(held){held=false;hudDirty=true;}return arrived;}
 const airRules=library?.pack(id)?.atmosphereRules,nearM=airRules?.nearM??18000,farM=airRules?.farM??24000;
-const cityFocal=atmosphere('city-thin').focal,stationFocal=airRules?.focal??1.428148;
+const cityAir=atmosphere('city-thin'),stationFocal=airRules?.focal??1.428148;
 function flightFocal(){
-  return script?.city?cityFocal+(stationFocal-cityFocal)*layerWeight(18,145,pose.altitudeM):stationFocal;
+  return script?.city?cityAir.focal+(stationFocal-cityAir.focal)*layerWeight(18,145,pose.altitudeM):stationFocal;
 }
 const nearScale=32,nearMark=Math.log1p(nearM/nearScale),farMark=nearMark+1.25;
 function altitudeMark(h){
@@ -163,7 +163,8 @@ function altitudeAt(mark){
 function approach(end,height,city){
   const above=Math.max(0,height-end.altitudeM),run=6000*above/(above+1500);
   if(city){
-    const view=cityApproachView(height),streetTurn=1-layerWeight(12,140,above);
+    // Spread the turn across height ratios so the door comes round gradually.
+    const view=cityApproachView(height),streetTurn=1-layerWeight(Math.log(12),Math.log(280),Math.log(Math.max(1,above)));
     const across=4200*(1-layerWeight(280,3200,above));
     const setback=6900*above/(above+1500)+18000*(1-layerWeight(700,14000,above));
     return {...end,eastM:end.eastM-across,northM:end.northM-setback,altitudeM:height,
@@ -189,7 +190,8 @@ function updateScript(dt){
     script.from=altitudeMark(start.altitudeM);script.to=altitudeMark(end.altitudeM);
     script.duration=Math.max(2,Math.abs(script.to-script.from)*1.7);
   }
-  script.elapsed+=dt;const t=Math.min(1,script.elapsed/script.duration),k=t*t*(3-2*t);
+  const rate=script.city?1-.58*layerWeight(140,1000,pose.altitudeM):1;
+  script.elapsed+=dt*rate;const t=Math.min(1,script.elapsed/script.duration),k=t*t*(3-2*t);
   const h=t===1?end.altitudeM:altitudeAt(script.from+(script.to-script.from)*k);
   // Look back at the station while it is still visible; reserve time for the regional overlap in both directions.
   const span=Math.max(1,Math.min(9000,Math.abs(end.altitudeM-start.altitudeM)));
@@ -336,6 +338,7 @@ el('retry').onclick=()=>{issue='';hudDirty=true;if(view.bridgeError)view.retryBr
 function dispose(){if(dead)return;save();dead=true;cancelAnimationFrame(raf);if(script)settle('taken-over');events.abort();view.dispose();}
 addEventListener('pagehide',dispose,{once:true,signal});
 window.SphereBiome={id,version,contract:'sphere-biome/1',ready,arrived,begin,ascend,save,dispose,flightFocal,pose:()=>({...pose}),air:()=>({haze:[],blind:null}),
+  get regionalAir(){return script?.city?cityAir:null;},
   environment:()=>pose && station?borderEnvironment(district,station,pose):null,roofBackdropWeight:()=>view.roofBackdropWeight,
   frontage:(atDoor=false, reach=serviceGalleryDepthM)=>{
     const mouth=stationMouth(station,pose.eastM-site.x,pose.northM+station.widthM/2);

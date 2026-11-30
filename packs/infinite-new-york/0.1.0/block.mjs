@@ -202,11 +202,11 @@ export function floorAt(floors,x,z) {
   for(const b of floors)if(x>=b.x0&&x<=b.x1&&z>=b.z0&&z<=b.z1)h=Math.max(h,b.y1);
   return h;
 }
-export function blocks(colliders,x,z,feet,chair) {
-  const head=feet+eyeHeight+.07;
+export function blocks(colliders,x,z,feet,chair,clearance=0) {
+  const head=feet+eyeHeight+.07,radius=bodyRadius+clearance;
   for(const b of colliders)if(b.y1>feet+.06&&b.y0<head&&
-    x>b.x0-bodyRadius&&x<b.x1+bodyRadius&&z>b.z0-bodyRadius&&z<b.z1+bodyRadius)return true;
-  return chair&&feet<chair.y+1&&head>chair.y&&Math.abs(x-chair.x)<bodyRadius+.235&&Math.abs(z-chair.z)<bodyRadius+.25;
+    x>b.x0-radius&&x<b.x1+radius&&z>b.z0-radius&&z<b.z1+radius)return true;
+  return chair&&feet<chair.y+1&&head>chair.y&&Math.abs(x-chair.x)<radius+.235&&Math.abs(z-chair.z)<radius+.25;
 }
 
 export function openToSky(colliders,x,z,feet) {
@@ -221,12 +221,12 @@ export function departureWalk({floors,colliders},pose,chair) {
   if(openToSky(colliders,start.x,start.z,pose.altitudeM-eyeHeight))return [];
   const spacing=.30,reach=16;
   if(Math.hypot(start.x-goal.x,start.z-goal.z)>reach)return null;
-  function clear(a,b){
+  function clear(a,b,clearance=0){
     const steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.10));
     let floor=floorAt(floors,a.x,a.z);
     for(let i=1;i<=steps;i++){
       const x=a.x+(b.x-a.x)*i/steps,z=a.z+(b.z-a.z)*i/steps,next=floorAt(floors,x,z);
-      if(Math.abs(next-floor)>.30 || blocks(colliders,x,z,next,chair))return false;
+      if(Math.abs(next-floor)>.30 || blocks(colliders,x,z,next,chair,clearance))return false;
       floor=next;
     }
     return true;
@@ -240,7 +240,9 @@ export function departureWalk({floors,colliders},pose,chair) {
       const waypoints=[];
       for(let i=0;i<route.length-1;){
         let end=route.length-1;
-        while(end>i+1 && !clear(route[i],route[end]))end--;
+        // A diagonal shortcut needs room for the walker's axis-by-axis steps
+        // at every frame rate. Tight doorways can still use the cardinal path.
+        while(end>i+1 && !clear(route[i],route[end],.09))end--;
         waypoints.push({x:route[end].x,z:route[end].z});i=end;
       }
       return waypoints;
