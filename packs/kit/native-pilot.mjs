@@ -27,6 +27,7 @@ function habitatPoint(p,safe){
   const ll=districtLocation(district,safe.eastM,safe.northM);
   return {...p,...project(item.occurrence,ll.latitude,ll.longitude,district.origin.radiusM),altitudeM:safe.altitudeM};
 }
+const airMemory={};
 function stateAt(p){const s=cameraState(host,item,p);s.fov=entry?.horizontalFov??s.fov;return s;}
 function nativeView(){
   const s=stateAt(pose);
@@ -207,7 +208,14 @@ function tick(time){
   const {width,height,adaptiveScale}=app.previewViewport(canvas.getBoundingClientRect(),time,moving);
   const stamp=[pose.mode,pose.eastM,pose.northM,pose.altitudeM,pose.yaw,pose.pitch,app.sceneSeconds,app.viewRevision,width,height].join('/');
   if(forest?.network||dirty||stamp!==lastPaint||app.renderer.needsFrame||host.SphereFieldCamera?.need(canvas)){
-    const s=stateAt(pose);
+    const origin=forest?.network?.pool??forest?.network?.bank;
+    const groundY=forest?.network ? floor(stateAt(pose)) : 0;
+    const source=Array.isArray(origin)?[origin[0],groundY+3,origin[1]]:[0,groundY,0];
+    const runtime=host.SphereAir;
+    const kind=item.occurrence.biome===1?'super-jungle':item.packId?.includes('marsh')?'rustwater-marsh':item.packId;
+    const air=runtime?.airCamera(airMemory,kind,pose,host.SphereApp.sceneSeconds,{source,weather:!runtime.disabled});
+    const s=stateAt(air?.pose??pose);
+    if(air)s.localAir={field:air.field,eye:air.eye,pose:air.pose};
     if(pose.mode==='walk'&&walker){s.walkMode=true;s.walkSurface=true;s.siteAnchor=walker.siteAnchor;s.terrainAnchor=walker.terrainAnchor;s.walkPosition=walker.walkPosition;}
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
     s.groveTime=forest?.network?time/1000:undefined;
@@ -245,7 +253,7 @@ canvas.addEventListener('lostpointercapture',()=>{if(drag&&pose){pose.yaw+=drag.
 function dispose(){if(dead)return;dead=true;save();cancelAnimationFrame(raf);if(script)finish('taken-over');events.abort();release?.();canvas.width=canvas.height=1;}
 addEventListener('pagehide',dispose,{once:true,signal});
 window.SphereBiome={id,version,contract:'sphere-biome/1',ready,arrived,begin(){held=false;return arrived;},ascend,save,dispose,nativeView,pose:()=>({...pose}),
-  air:()=>({haze:[],blind:null}),inspect:()=>({frames,veil:0,held,scripted:!!script,occurrence:item?.occurrence?.id,tree:item?.occurrence?.tree?.id,fallen:forest?.fallen.id,fork:item?.occurrence?.fork?.id,
+  air:()=>({haze:[],blind:null}),inspect:()=>({frames,air:airMemory.reading,veil:0,held,scripted:!!script,occurrence:item?.occurrence?.id,tree:item?.occurrence?.tree?.id,fallen:forest?.fallen.id,fork:item?.occurrence?.fork?.id,
     groveFlight:script?.phase??null,liftOpening:safeLift?.opening,preparingGround:preparing && !!(host.SphereApp.renderer.geometryPreparation || host.SphereGround?.needsFrame),
     chunks:host?.SphereGround?.info?.chunks,bytes:host?.SphereGround?.info?.bytes})};
 async function start(){

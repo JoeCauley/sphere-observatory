@@ -199,6 +199,7 @@ function currentLight(){
 
 /* ---- frame ---- */
 let resolveReady,rejectReady; const ready = new Promise((r,j) => { resolveReady = r;rejectReady=j; });
+const airMemory={};
 function draw() {
   const fieldSize=hosted && parent.SphereFieldCamera?.need(canvas) && parent.SphereFieldCamera.size(canvas.getBoundingClientRect());
   const w=fieldSize?.width??Math.max(1,Math.floor(canvas.clientWidth*Math.min(devicePixelRatio,2)));
@@ -236,6 +237,12 @@ function draw() {
     gl.uniform3f(mesh.u.uOffset, ox, -pose.altitudeM, oz); gl.bindVertexArray(b.vao); gl.drawArrays(gl.TRIANGLES, 0, b.count); drawn++;
   }
   facade?.draw(pose,w,h,focal);
+  if(hosted && parent.SphereAir){
+    const runtime=parent.SphereAir,marsh=frameElement?.dataset.locationId?.includes('marsh');
+    const kind=marsh?'rustwater-marsh':'sideways-city';
+    const air=runtime.airCamera(airMemory,kind,pose,parent.SphereApp.sceneSeconds,{source:[40,1,-20],direct:light.direct??1,weather:!runtime.disabled});
+    runtime.drawAir(gl,air.field,{eye:air.eye,right,up,forward:f,focal:[focal*h/w,focal],depth:[1,Math.log2(400001)]});
+  }
   if(hosted)parent.SphereFieldCamera?.submit(canvas);
   frames++; if (resolveReady && frames>=3 && !facade?.pending) {
     if(facade?.error)rejectReady(facade.error);else resolveReady();

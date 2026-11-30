@@ -72,8 +72,8 @@
   "assets": [
     {
       "path": "app.js",
-      "bytes": 27987,
-      "sha256": "b32aa9eed4bf67637087de4836e3d8f09f857eb5fbd1c5235ff4abd9fbbc6e24"
+      "bytes": 28053,
+      "sha256": "c53f795e0ecfb3ed0ee7735a1e73104380546bc415be836da92b6f26105154ec"
     },
     {
       "path": "ascent.js",
@@ -97,13 +97,13 @@
     },
     {
       "path": "field-shaders.js",
-      "bytes": 9289,
-      "sha256": "8d212f90a492ece9f7013b9d98e15fee31305af67304d2e5057da2165009c4aa"
+      "bytes": 9389,
+      "sha256": "c0fe1e9206cf555ef385fd1c2839aeb8e6b51503e00642c5bb827f656ba2344d"
     },
     {
       "path": "field-view.js",
-      "bytes": 16730,
-      "sha256": "8e5d8326d59abbd20dbe2d79d69aa65d42721afc91e602d159f66694121894b5"
+      "bytes": 16844,
+      "sha256": "5e8f979acb482da6c0f0ad660d28297261ba79f5cb38218f961c5f3cb47f57fc"
     },
     {
       "path": "geometry.js",
@@ -122,8 +122,8 @@
     },
     {
       "path": "mill-site.js",
-      "bytes": 5494,
-      "sha256": "0792487edab0d2d18d520dd228f2dac8bfbcd861239e3d77bf0d2364e1c3ca72"
+      "bytes": 5905,
+      "sha256": "393e5dc934aa43d757770336638471c094ca57304d22acbccc0b73678d1dfd1d"
     },
     {
       "path": "mill-view.js",
@@ -152,8 +152,8 @@
     },
     {
       "path": "renderer.js",
-      "bytes": 8021,
-      "sha256": "82811602c435678917f9dc5a6dba3052b7893c9cb19bc277b60b27475fa734f2"
+      "bytes": 8821,
+      "sha256": "8d43208aa7be6b2a573f2a5b7edab60347626b7d22a60ff02c98d9ecdf856fc8"
     },
     {
       "path": "style.css",
@@ -316,6 +316,21 @@
       "path": "../../kit/approach-motion.mjs",
       "bytes": 2786,
       "sha256": "487ceb777349cf77aedd145e164a79dd33c6dc042246b67e289eb58ac2c9bef3"
+    },
+    {
+      "path": "../../kit/air-camera.mjs",
+      "bytes": 767,
+      "sha256": "d65cfba2926972955f3e1cda1fdefd3fdbaf1de8b27ca35278573adc6985ef46"
+    },
+    {
+      "path": "../../kit/air-volume.mjs",
+      "bytes": 4203,
+      "sha256": "a159a29d60697e908294a84389411ab4f5932019b841e6baaabf9d46b0d0c6a4"
+    },
+    {
+      "path": "../../kit/local-air.mjs",
+      "bytes": 4151,
+      "sha256": "120af05bad5ff326094d9e1d456f81710cc42f0e438c12cf52a10d356d8a11ba"
     }
   ],
   "limits": [

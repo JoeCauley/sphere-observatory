@@ -180,6 +180,9 @@ export class FieldView{
  use(program,center){
   const gl=this.gl,u=program.u,b=this.basis;gl.useProgram(program.p);
   gl.uniform3fv(u.uRight,b.right);gl.uniform3fv(u.uUp,b.up);gl.uniform3fv(u.uForward,b.forward);gl.uniform1f(u.uAspect,this.aspect);
+  if(u.uHostedAir){
+    gl.uniform1i(u.uHostedAir,!!this.joined);gl.uniform1f(u.uShadeDirect,this.direct??1);
+  }
   this.camera(u,center);return u;
  }
  camera(u,[e,n]){this.gl.uniform3f(u.uCamera,this.p.eastM-e,this.p.altitudeM,this.p.northM-n);}

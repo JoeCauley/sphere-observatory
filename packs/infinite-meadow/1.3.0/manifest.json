@@ -85,8 +85,8 @@
   "assets": [
     {
       "path": "app.js",
-      "bytes": 51261,
-      "sha256": "f3fdb607eb8b8e8f3aacc21a0589249271af2a1ad075562d0fe7fcca8dee5a3d"
+      "bytes": 51293,
+      "sha256": "30473e8ddaf5a27a91883580f963e0d771b64b737301a0ca9fd3f9b99c36aef6"
     },
     {
       "path": "atlas-lease.js",
@@ -170,8 +170,8 @@
     },
     {
       "path": "renderer.js",
-      "bytes": 37317,
-      "sha256": "89f0928802df43209fd56c2520a36fade6801ab55d0ac41a5169753889977361"
+      "bytes": 37918,
+      "sha256": "251c7fd8ea9736e918bac825edacac705e681a6119e2babd15bf880c318948fe"
     },
     {
       "path": "style.css",
@@ -298,6 +298,21 @@
       "path": "../../kit/approach-motion.mjs",
       "bytes": 2786,
       "sha256": "487ceb777349cf77aedd145e164a79dd33c6dc042246b67e289eb58ac2c9bef3"
+    },
+    {
+      "path": "../../kit/air-camera.mjs",
+      "bytes": 767,
+      "sha256": "d65cfba2926972955f3e1cda1fdefd3fdbaf1de8b27ca35278573adc6985ef46"
+    },
+    {
+      "path": "../../kit/air-volume.mjs",
+      "bytes": 4203,
+      "sha256": "a159a29d60697e908294a84389411ab4f5932019b841e6baaabf9d46b0d0c6a4"
+    },
+    {
+      "path": "../../kit/local-air.mjs",
+      "bytes": 4151,
+      "sha256": "120af05bad5ff326094d9e1d456f81710cc42f0e438c12cf52a10d356d8a11ba"
     }
   ]
 }

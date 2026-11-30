@@ -223,6 +223,12 @@ void main(){vec3 center=mapped(texture(source,vUV).rgb);if(edgeAA==0){fragColor=
     }
    this.renderInfo.borderEnvironment=null;
    this.renderInfo.walkingStation=!facePass?window.SphereStageFrame?.drawWalkingStation?.(stationState,rw,rh,linear,this.renderInfo,linear?this.lightBuffer:smooth?this.aaBuffer:null):null;
+   if(stationState.localAir){
+    const {field,eye,pose}=stationState.localAir,cy=Math.cos(pose.yaw),sy=Math.sin(pose.yaw),cp=Math.cos(pose.pitch),sp=Math.sin(pose.pitch);
+    const fx=1/Math.tan(s.fov*Math.PI/360);
+    this.renderInfo.airParcels=window.SphereAir.drawAir(gl,field,{eye,forward:[sy*cp,sp,-cy*cp],right:[cy,0,sy],up:[-sy*sp,cp,cy*sp],
+      focal:[fx,fx*rw/rh],depth:[.001,Math.log2(1+4*s.radius)]});
+   }
    gl.disable(gl.DEPTH_TEST);
    if(linear){const image=this.weather?this.weather.draw(s,this,rw,rh):this.lightTexture;
     gl.bindFramebuffer(gl.FRAMEBUFFER,fsr?this.spatialPass.targets[0].fbo:null);gl.viewport(0,0,fsr?rw:width,fsr?rh:height);gl.useProgram(this.resolve);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,image);gl.uniform1i(this.resolveSource,1);gl.uniform1f(this.resolveExposure,s.exposure);gl.uniform1i(this.resolveEdge,s.antialias===3?1:0);gl.drawArrays(gl.TRIANGLES,0,3);gl.activeTexture(gl.TEXTURE0);}
@@ -250,6 +256,7 @@ void main(){vec3 center=mapped(texture(source,vUV).rgb);if(edgeAA==0){fragColor=
    if(disjoint)this.gpuMs=null;
   }
   dispose(){
+   window.SphereAir?.retireAir(this.gl);
    if(this.disposalComplete)return;
    this.disposalStarted=true;window.SphereStageFrame?.releaseRendererSurvey?.(this);for(const controller of this.prepareControllers||[])controller.abort();const gl=this.gl;this.disposedChildren??=new WeakSet();
    const child=value=>{if(value?.dispose&&!this.disposedChildren.has(value)){value.dispose();this.disposedChildren.add(value);}};

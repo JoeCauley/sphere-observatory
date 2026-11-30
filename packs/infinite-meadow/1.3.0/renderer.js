@@ -1,3 +1,4 @@
+import {airCamera,drawAir,retireAir} from '../../kit/air-camera.mjs';
 import {R,cameraBasis,poseFrame,toGlobal,renderOrigin,smooth} from './coordinates.js';
 import {terrain,terrainPhases,landmarks,sceneLight,clearance,TUFTS_PER_TILE,GROUND_DATUM} from './model.js';
 import {profileFor,STAGE,windUniforms,WIND_GLSL,TRANSITION_GLSL,transitionPhases,createGrassAtlas,canopyAtlasFootprint} from './grass-stage.js';
@@ -413,7 +414,11 @@ export class Renderer {
     this.uniform(program,'uTerrainPhase',4,terrainPhases(p.eastM,p.northM));this.uniform(program,'uLandscapePhase',4,landscapePhases(p.eastM,p.northM));this.uniform(program,'uHomeOffset',2,[p.eastM,p.northM]);this.uniform(program,'uWindPhase',2,wind.spatial);this.uniform(program,'uWindTime',3,wind.temporal);this.uniform(program,'uWindMicroPhase',1,wind.micro);this.uniform(program,'uBend',1,profile.bend);this.uniform(program,'uEyeAltitude',1,p.altitudeM);this.uniform(program,'uClearance',1,clearance(p));
     this.uniform(program,'uDisturbance',3,state.disturbance?[state.disturbance.eastM-p.eastM,state.disturbance.northM-p.northM,3]:[0,0,0]);}
   draw(state,residency,{timing=true,inspection='all'}={}){
-    const gl=this.gl,p=state.pose,start=performance.now(),origin=renderOrigin(p);this.frame++;this.uploadBytes=0;
+    const gl=this.gl,start=performance.now(),base=state.pose;
+    const host=this.joinedSurface?window.parent:null;
+    const air=airCamera(this.airMemory??={},'infinite-meadow',base,host?.SphereApp?.sceneSeconds??state.windTime,
+      {weather:!host?.SphereAir?.disabled,direct:this.light?.direct??1,source:[135,terrain(135,-68)+1,-68]});
+    const p=air.pose,origin=renderOrigin(p);this.frame++;this.uploadBytes=0;
     this.focal=this.horizontalFov?this.canvas.width/this.canvas.height/Math.tan(this.horizontalFov*Math.PI/360):1.428148;
     terrainGridOffsets(p.eastM,p.northM,this.terrainGridOffsets);
     if(residency.version!==this.version)this.upload(residency);
@@ -443,7 +448,7 @@ export class Renderer {
       const program=this.terrainProgram;this.common(program,p);this.uniform(program,'uCamera',3,[0,p.altitudeM,0]);this.uniform(program,'uTerrainPhase',4,terrainPhases(p.eastM,p.northM));this.uniform(program,'uLandscapePhase',4,landscapePhases(p.eastM,p.northM));this.uniform(program,'uHomeOffset',2,[p.eastM,p.northM]);
       this.uniform(program,'uSiteOffset',2,[p.eastM,p.northM]);this.uniform(program,'uTexturePhase',3,[p.eastM*1.7,p.northM*1.3,p.eastM*7+p.northM*3].map(x=>x%(Math.PI*2)));
       this.uniform(program,'uTerrainGridOffsets[0]',2,this.terrainGridOffsets);
-      for(const [key,value] of [['uDaylight',interiorDaylight],['uReveal',reveal],['uGround',1],['uAlpha',terrainAlpha]])this.uniform(program,key,1,value);
+      for(const [key,value] of [['uDaylight',interiorDaylight],['uReveal',this.joinedSurface?1:reveal],['uGround',1],['uAlpha',terrainAlpha]])this.uniform(program,key,1,value);
       const wind=windUniforms(state),cover=profileFor(state.grassDensity,state.grassHeightScale,state.grassWidthScale);this.uniform(program,'uWindPhase',2,wind.spatial);this.uniform(program,'uWindTime',3,wind.temporal);this.uniform(program,'uBend',1,cover.bend);this.uniform(program,'uCoverHeight',1,cover.height[1]);this.uniform(program,'uCover',1,state.grassbox?1:0);
       this.uniform(program,'uTransitionPhase',4,transitionPhases(p.eastM,p.northM));
       const surface=surfaceAnchor(p.eastM,p.northM);this.uniform(program,'uSurfaceOrigin',2,surface.origin);this.uniform(program,'uSurfaceBlockLow','uint2',surface.low);this.uniform(program,'uSurfaceBlockHigh','uint2',surface.high);
@@ -479,6 +484,8 @@ export class Renderer {
       for(const [level,tier] of STAGE.boxTiers.entries()){const foot=canopyAtlasFootprint(p,tier);this.uniform(this.grassbox,'uLevel','int',level);this.uniform(this.grassbox,'uCellLow','uint2',[foot.x.low,foot.z.low]);this.uniform(this.grassbox,'uCellHigh','uint2',[foot.x.high,foot.z.high]);this.uniform(this.grassbox,'uPitch',1,tier.pitch);this.uniform(this.grassbox,'uFade',4,tier.fade);
         gl.drawArraysInstanced(gl.TRIANGLES,0,tier.blades*3,tier.grid*tier.grid);grassboxInstances+=tier.grid*tier.grid;grassboxBlades+=tier.grid*tier.grid*tier.blades;calls++;triangles+=tier.grid*tier.grid*tier.blades;}
     }
+    if(this.joinedSurface)drawAir(gl,air.field,{eye:air.eye,...cameraBasis(p),
+      focal:[this.focal*this.canvas.height/this.canvas.width,this.focal],perspective:true,depth:[1.00000002,this.near2??.10]});
     if(query){gl.endQuery(this.ext.TIME_ELAPSED_EXT);this.queries.push({query,frame:this.frame});}
     let gpuMs=null,gpuSampleFrame=null,gpuDisjoint=null;const gpuResolved=[];
     while(this.ext&&this.queries.length&&gl.getQueryParameter(this.queries[0].query,gl.QUERY_RESULT_AVAILABLE)){

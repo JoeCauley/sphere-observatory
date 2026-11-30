@@ -13,7 +13,9 @@ vec4 project(vec3 d){
 }`;
 export {view as viewProjection};
 const depth=`gl_FragDepth=clamp(log2(1.+length(delta))/log2(1000001.),0.,1.);`;
-const air=`vec3 air(vec3 c,float d){
+const air=`uniform bool uHostedAir;uniform float uShadeDirect;
+vec3 air(vec3 c,float d){
+ if(uHostedAir)return c*(.12+.88*uShadeDirect);
  return mix(c,vec3(.47,.55,.54),1.-exp(-d/6400.));
 }`;
 export const meshVertex=`#version 300 es

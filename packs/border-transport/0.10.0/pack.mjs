@@ -359,6 +359,7 @@ function dispose(){if(dead)return;save();dead=true;cancelAnimationFrame(raf);if(
 addEventListener('pagehide',dispose,{once:true,signal});
 window.SphereBiome={id,version,contract:'sphere-biome/1',ready,arrived,begin,ascend,save,dispose,flightFocal,pose:()=>({...pose}),air:()=>({haze:[],blind:null}),
   get regionalAir(){return script?.city?cityAir:null;},
+  airSample:()=>{const e=borderEnvironment(district,station,pose);const kind=e.air==='vacuum'?'vacuum':e.air==='station'?'station':library?.locations().find(l=>l.plotId===e.air)?.packId;const field=host?.SphereAir?.airField(kind,pose,time,{weather:!host?.SphereAir?.disabled});return field?host.SphereAir.sampleAir(field,[pose.eastM,pose.altitudeM,pose.northM]):null;},
   environment:()=>pose && station?borderEnvironment(district,station,pose):null,roofBackdropWeight:()=>view.roofBackdropWeight,
   frontage:(atDoor=false, reach=serviceGalleryDepthM)=>{
     const mouth=stationMouth(station,pose.eastM-site.x,pose.northM+station.widthM/2);

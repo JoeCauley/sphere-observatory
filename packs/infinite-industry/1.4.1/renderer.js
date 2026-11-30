@@ -8,7 +8,8 @@ import {PALETTES} from './works.js';
 import {Batch,FieldView} from './field-view.js';
 import {transfer,barAt,barVertices} from './transfer.js';
 import {MillView} from './mill-view.js';
-import {origin as millOrigin} from './mill-site.js';
+import {airCamera,drawAir,retireAir} from '../../kit/air-camera.mjs';
+import {origin as millOrigin,vent} from './mill-site.js';
 
 export class IndustryRenderer extends Renderer {
  constructor(canvas,facility,preparation,lease){
@@ -53,7 +54,13 @@ export class IndustryRenderer extends Renderer {
   gl.drawArraysInstanced=(mode,first,count,instances)=>{this.actualDrawCalls++;if(mode===gl.TRIANGLES)this.actualTriangles+=count*instances/3;return this.originalDrawInstanced.call(gl,mode,first,count,instances);};
  }
  drawIndustry(state,sharedFrame,mill){
-  const started=performance.now(),p=state.pose,field=this.field,gl=this.gl;
+  const started=performance.now(),field=this.field,gl=this.gl,physical=state.pose;
+  const host=this.joinedSurface?window.parent:null,record=mill?.()?.record;
+  const light=host?.SphereStageFrame?.surfaceLight(window,{...physical,altitudeM:physical.altitudeM-DATUM_M})?.direct??1;
+  const air=airCamera(this.airMemory??={},'infinite-industry',physical,host?.SphereApp?.sceneSeconds??state.processTime,
+    {power:!record?.paused,rolling:!!record?.job,direct:light,weather:!host?.SphereAir?.disabled,
+     source:[vent.position[0],DATUM_M+vent.height,vent.position[1]]});
+  const p=air.pose;field.joined=!!this.joinedSurface;field.direct=light;
   this.actualDrawCalls=0;this.actualTriangles=0;
   let motionPreparationMs=0;this.frameUploads=0;this.uploadCpuMs=0;
   for(const [key,b] of this.batchNear)if(!this.preparation.resident.has(key)){b.dispose();this.batchNear.delete(key);}
@@ -108,6 +115,7 @@ export class IndustryRenderer extends Renderer {
   if(mill && Math.hypot(p.eastM-millOrigin[0],p.northM-millOrigin[1],p.altitudeM-DATUM_M)<215){
    const view=mill();if(view.ready){this.millView??=new MillView(gl);this.millView.draw(field,view);}
   }else if(this.millView){this.millView.dispose();this.millView=null;}
+  if(this.joinedSurface)drawAir(gl,air.field,{eye:air.eye,...field.basis,focal:[1.428148/aspect,1.428148],depth:[1,Math.log2(1000001)]});
   this.trianglesPeak=Math.max(this.trianglesPeak,this.actualTriangles);
   this.info.plants=field.sectors.length+' instanced factory types, '+(field.shown??0)+' detailed hexes in view';
   this.info.ownedGpuBufferBytes=this.lease.inspect().bufferBytes;
@@ -117,7 +125,7 @@ export class IndustryRenderer extends Renderer {
    residentZones:this.batchNear.size,origin:sharedFrame.origin};
  }
  dispose(){
-  this.millView?.dispose();this.transferBars?.dispose();this.field.dispose();
+  retireAir(this.gl);this.millView?.dispose();this.transferBars?.dispose();this.field.dispose();
   for(const map of [this.batchNear,this.batchMiddle,this.batchFar]){for(const b of map.values())b.dispose();map.clear();}
   this.groundBatch.dispose();this.motionBatch.dispose();this.emptyStage.tiles.clear();this.queries.length=0;
   for(const [name,original] of Object.entries(this.bufferMethods))this.gl[name]=original;
