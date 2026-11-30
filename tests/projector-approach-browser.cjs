@@ -4,6 +4,74 @@ const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 const {session, executable} = require('./support/biome-browser.cjs');
 
+async function verifyReturningRoof(page) {
+  if (await page.evaluate(() => document.documentElement.classList.contains('field-full'))) {
+    await page.evaluate(() => SphereFieldCamera.toggle());
+    await page.waitForFunction(() => !document.documentElement.classList.contains('field-full'));
+  }
+  await page.getByRole('combobox', {name: 'Destination biome'}).selectOption('rolling-mill');
+  await page.locator('#fullscreen').click();
+  await page.locator('#stageFrame iframe').evaluate(f => f.contentDocument.querySelector('canvas').focus());
+  await page.evaluate(() => {
+    const probe = window.roofReleaseProbe = {overRoof: false, releaseTime: 0};
+    function observe(t) {
+      const f = document.querySelector('#stageFrame iframe'), api = f?.contentWindow.SphereBiome;
+      if (f?.dataset.locationId === 'border-transport') {
+        if (api?.pose().altitudeM > 23000) probe.overRoof = true;
+      } else if (probe.overRoof) {
+        probe.releaseTime = performance.timeOrigin + t;
+        return;
+      }
+      requestAnimationFrame(observe);
+    }
+    requestAnimationFrame(observe);
+  });
+  const cdp = await page.context().newCDPSession(page), pictures = [];
+  cdp.on('Page.screencastFrame', event => {
+    cdp.send('Page.screencastFrameAck', {sessionId: event.sessionId}).catch(() => {});
+    pictures.push({time: event.metadata.timestamp * 1000, jpeg: event.data});
+    while (pictures.length > 160) pictures.shift();
+  });
+  try {
+    await cdp.send('Page.startScreencast', {format: 'jpeg', quality: 78, maxWidth: 320, maxHeight: 180});
+    await page.keyboard.press('g');
+    await page.waitForFunction(() => roofReleaseProbe.releaseTime > 0, null, {timeout: 120000});
+    await page.waitForTimeout(800);
+    await cdp.send('Page.stopScreencast');
+    const release = await page.evaluate(() => roofReleaseProbe.releaseTime);
+    const around = pictures.filter(p => p.time >= release - 600 && p.time <= release + 650);
+    assert(around.some(p => p.time < release) && around.some(p => p.time > release),
+      'Need composed frames on both sides of the station departure');
+    const change = await page.evaluate(async frames => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 80; canvas.height = 45;
+      const ctx = canvas.getContext('2d', {willReadFrequently: true});
+      let previous, largest = 0;
+      for (const frame of frames) {
+        const img = new Image();
+        img.src = 'data:image/jpeg;base64,' + frame.jpeg;
+        await img.decode();
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        if (previous) {
+          let sum = 0;
+          for (let i = 0; i < pixels.length; i += 4) {
+            sum += Math.abs(pixels[i] - previous[i]) + Math.abs(pixels[i+1] - previous[i+1]) +
+              Math.abs(pixels[i+2] - previous[i+2]);
+          }
+          largest = Math.max(largest, sum / (canvas.width * canvas.height * 3));
+        }
+        previous = pixels;
+      }
+      return largest;
+    }, around);
+    assert(change < 20, 'Station roof flashed during departure. Mean adjacent RGB change was ' + change);
+    console.log('Returning station roof', around.length, 'compositor pictures, maximum mean change', change);
+  } finally {
+    await cdp.detach();
+  }
+}
+
 // These five poses span the actual approach between the Meadow frontage and the
 // exterior roof. A drawing-buffer read from the station alone misses the sky and
 // ground rendered by the parent, so inspect the composed Chromium picture.
@@ -75,6 +143,7 @@ const {session, executable} = require('./support/biome-browser.cjs');
     const restored=await page.locator(stage).evaluate(lens);
     assert(Math.abs(restored.fov-75)<.05,'Saved projector landing restored a different lens: '+restored.fov);
     console.log('Projector exterior from Meadow to the roof', readings);
+    await verifyReturningRoof(page);
   } finally {
     await browser.close();
     await server.close();

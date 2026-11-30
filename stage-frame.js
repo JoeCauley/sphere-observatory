@@ -649,7 +649,10 @@
     // starts the independent canvas when it first needs a composited image.
     if(!prepareComposite(v,d,now))return false;
     // A newly loaded survey can arrive halfway down the ramp on a cold GPU.
-    if(v.canvas.hidden)v.revealAt=now;
+    // A prepared transfer already has this steel in the foreground. Its first
+    // receiving picture must have the same coverage as the departing picture.
+    if(presentNow)v.revealAt=-Infinity;
+    else if(v.canvas.hidden)v.revealAt=now;
     v.canvas.hidden=false;
     if(mainFlight && altitude>20)weight*=1-optics.layerWeight(0,500,now-v.revealAt);
     v.canvas.style.opacity=String(weight);
@@ -691,11 +694,15 @@
       if(current!==owner || library().world?.key!==worldKey)throw Error('The crossing was interrupted.');
       // Preparation can span several seconds of the running world clock.
       state.time=window.SphereApp.sceneSeconds;
-      if(projectSurvey(performance.now(),state,true))return !requiredStation;
+      const opaque=projectSurvey(performance.now(),state,true);
+      const v=surveyView;
+      const composed=v?.chartState===state && v.compositeStation?.address.key===wanted &&
+        v.canvas && !v.canvas.hidden && v.pose!=null;
+      if(opaque)return !requiredStation || composed;
       const app=window.SphereApp,rect=view().getBoundingClientRect();
       const {width,height,adaptiveScale}=app.previewViewport(rect,performance.now(),true);
       app.renderer.draw(state,width,height,{adaptiveScale});
-      return !(requiredStation || surveyView?.nativeState===state) || app.renderer.renderInfo.walkingStation===wanted;
+      return composed || !(requiredStation || v?.nativeState===state) || app.renderer.renderInfo.walkingStation===wanted;
     }
     const limit=performance.now()+5000;
     for(;;){
@@ -780,8 +787,11 @@
       pose.atmosphere*=1-vacuum;pose.cavityHaze*=1-vacuum;
       if(vacuum===1)pose.clouds=false;
     }
-    if(joined && item.transport)hideSurvey();
-    if((joined && item.transport) || lowVacuum || !projectSurvey(now,pose)){
+    // The exterior station owns its near steel. In the regional band, draw
+    // the surveyed roof behind it so the same assembly is ready at release.
+    const nearStation=joined && item.transport && (p.mode!=='flight' || p.altitudeM<recipe.nearM);
+    if(nearStation)hideSurvey();
+    if(nearStation || lowVacuum || !projectSurvey(now,pose)){
       app.renderer.draw(pose,size.width,size.height,{adaptiveScale:size.adaptiveScale});
     }
     if(!warm && weight===0)window.SphereCameraLocator.present(c.shell,pose);
@@ -1275,6 +1285,19 @@
     const p=geography.mainPose(core,library().entry(opened.id),api.pose(),SphereAtlas,SphereWorld);
     return {...p,fov:opened.frame.surfaceEntry?.horizontalFov??2*Math.atan(rect.width/rect.height/(api.flightFocal?.()??airOf(scene).focal))*180/Math.PI};
   }
+  function departureStation(opened){
+    const item=library().entry(opened.id);
+    if(!item?.transport)return null;
+    const p=opened.frame.contentWindow.SphereBiome.pose();
+    const site=geography.nearestSite(item.transport,p.eastM);
+    return Math.abs(p.eastM-site.x)<=geography.hallHalfM && Math.abs(p.northM)<=site.widthM/2+geography.apronRunM
+      ?site.address.key:null;
+  }
+  async function departureCamera(opened,scene,core){
+    const pose=stationCamera(opened,scene,core),station=departureStation(opened);
+    if(station)await prepareNativeFrame(pose,station);
+    return pose;
+  }
   async function glideStationCamera(start,end,valid){
     const worldKey=library().world.key;
     const high=altitudeOf(start),low=altitudeOf(end),a=norm(start.position),b=norm(end.position);
@@ -1420,7 +1443,7 @@
       // Main is already moving when it comes into view. After a contract biome it starts
       // at the height the scene reached and keeps rising; otherwise the crossing has begun.
       flight.rehearsal = await rehearsal;
-      const released=surveyedFlight(scene) || scene.transport || here.packId==='infinite-new-york' || library().entry(here.id)?.occurrence?.biome===1?stationCamera(here,scene,window.SphereApp.getState()):null;
+      const released=surveyedFlight(scene) || scene.transport || here.packId==='infinite-new-york' || library().entry(here.id)?.occurrence?.biome===1?await departureCamera(here,scene,window.SphereApp.getState()):null;
       const topA = altitudeOf(A), floorA = released?altitudeOf(released):low ? floorKm(A) : topA;
       flight.departKm = Math.round(floorA);
       setFlightView(released??withHeight(A, floorA));
@@ -1504,7 +1527,7 @@
       if (result !== 'revealed') { if (clouded) { await clouded; cloud().to(0, 400, 1); } await rehearsal; setFlightView(A); controls(false); cover(true); say('You have the controls. Still in ' + scene.name + '.'); return true; }
       leaving.shell.style.pointerEvents = 'none';
       await rehearsal;
-      const released=surveyedFlight(scene) || scene.transport || leaving.packId==='infinite-new-york' || library().entry(leaving.id)?.occurrence?.biome===1?stationCamera(leaving,scene,window.SphereApp.getState()):null;
+      const released=surveyedFlight(scene) || scene.transport || leaving.packId==='infinite-new-york' || library().entry(leaving.id)?.occurrence?.biome===1?await departureCamera(leaving,scene,window.SphereApp.getState()):null;
       const top = altitudeOf(A), floor = released?altitudeOf(released):floorKm(A);
       setFlightView(released??withHeight(A, floor));
       const rising = released?glideStationCamera(released,A):floor < top ? sinkMain(A, floor, top, paceMs(top, floor), easeOut) : Promise.resolve();
@@ -2229,7 +2252,7 @@
     try{
       if(window.SphereLoading.needs(pose))await app.renderer.prepare(pose);
       if(current!==here || library().world?.key!==worldKey)return;
-      await prepareNativeFrame(pose);
+      await prepareNativeFrame(pose,departureStation(here));
       if(current!==here || library().world?.key!==worldKey)return;
       setFlightView(pose);
       close({silent:true});
