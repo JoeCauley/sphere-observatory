@@ -3,7 +3,7 @@
   'use strict';
   const viewport=document.getElementById('viewport'), full=document.getElementById('fullscreen');
   const shutter=document.getElementById('fieldScreenshot'), exit=document.getElementById('fieldExit');
-  let active=null, queue=Promise.resolve(), previous=null, exitTimer=0;
+  let active=null, queue=Promise.resolve(), previous=null, exitTimer=0, windowedField=false;
   const notice=document.createElement('output');notice.id='fieldNotice';notice.hidden=true;
   notice.setAttribute('role','status');viewport.append(notice);
   let noticeTimer;
@@ -12,7 +12,7 @@
     clearTimeout(noticeTimer);notice.textContent=message;notice.hidden=false;
     noticeTimer=setTimeout(()=>{notice.hidden=true;},1700);
   }
-  const fullView=()=>document.fullscreenElement===document.documentElement;
+  const fullView=()=>windowedField || document.fullscreenElement===document.documentElement;
   const packCanvas=frame=>frame?.contentDocument?.querySelector('body > canvas:not([hidden])');
   const sceneFrame=()=>{
     const outgoing=document.querySelector('#departingStageFrame iframe'), incoming=document.querySelector('#stageFrame iframe');
@@ -89,7 +89,7 @@
       if(e.type==='keyup' && !e.repeat) void capture().catch(()=>{});
     }
     if(fullView() && e.type==='keydown' && e.code==='Escape'){
-      e.preventDefault();e.stopImmediatePropagation();void document.exitFullscreen();
+      e.preventDefault();e.stopImmediatePropagation();void leaveField();
     }
     if(fullView() && e.type==='keydown' && e.code==='Tab'){showExit();}
   }
@@ -112,13 +112,17 @@
     }
   }
   async function toggle(){
-    if(fullView()) {await document.exitFullscreen();return;}
+    if(fullView()) {await leaveField();return;}
     setWorldOnly(true);
     try{await document.documentElement.requestFullscreen({navigationUI:'hide'});}
-    catch(error){setWorldOnly(false);window.SphereApp?.toast('Fullscreen is unavailable in this window.');}
+    catch{windowedField=true;updateField();}
   }
   full.addEventListener('pointerdown',()=>{const e=document.activeElement;previous=e?.tagName==='IFRAME'?e.contentDocument?.activeElement:e;});
-  document.addEventListener('fullscreenchange',()=>{
+  async function leaveField(){
+    if(document.fullscreenElement){await document.exitFullscreen();return;}
+    windowedField=false;updateField();
+  }
+  function updateField(){
     const enabled=fullView();
     setWorldOnly(enabled);
     clearTimeout(exitTimer);exit.hidden=true;
@@ -128,8 +132,9 @@
       else focusScene();
       window.dispatchEvent(new Event('resize'));window.SphereApp?.draw();
     });
-  });
-  exit.onclick=()=>document.exitFullscreen();
+  }
+  document.addEventListener('fullscreenchange',()=>{windowedField=false;updateField();});
+  exit.onclick=leaveField;
   shutter.onclick=()=>{void capture().catch(()=>{});focusScene();};
   full.onclick=toggle;bind(window);
   // The standard Windows launcher can receive the key before a system capture overlay.
@@ -147,6 +152,6 @@
   }
   void connectNativeKey().catch(()=>{});
 
-  window.SphereFieldCamera={toggle,capture,bind,submit,need:canvas=>active?.canvas===canvas&&!active.encoding,
+  window.SphereFieldCamera={get active(){return fullView();},get capturing(){return !!active;},toggle,capture,bind,submit,need:canvas=>active?.canvas===canvas&&!active.encoding,
     size:rect=>active?actualSize(rect):null};
 })();

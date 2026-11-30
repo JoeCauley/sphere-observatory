@@ -25,7 +25,17 @@ function emit(mesh,f,s,stand,bounds,walking,height,props){
   const bark=[.265,.153,.084],heart=[.355,.218,.118],moss=[.186,.202,.083];
   const point=(u,h,v)=>[g.origin[0]+g.axis[0]*u+g.perp[0]*v,h,g.origin[1]+g.axis[1]*u+g.perp[1]*v];
   const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
+  const grain=(a,b)=>{const d=M.norm(M.sub(vertex(...b),vertex(...a)));
+    return Math.round((Math.atan2(d[2],d[0])/tau+.5)*127)+128*Math.round((Math.asin(d[1])/Math.PI+.5)*127);};
   function log(nodes,radii,color=bark,steps=7){
+    if(walking&&nodes.length>2&&radii[0]>.25){
+      const smooth=[],sizes=[];
+      for(let i=0;i<nodes.length-1;i++){
+        const a=nodes[Math.max(0,i-1)],b=nodes[i],c=nodes[i+1],d=nodes[Math.min(nodes.length-1,i+2)];
+        smooth.push(b,b.map((v,k)=>(-a[k]+9*v+9*c[k]-d[k])/16));sizes.push(radii[i],.5*(radii[i]+radii[i+1]));
+      }
+      nodes=[...smooth,nodes.at(-1)];radii=[...sizes,radii.at(-1)];
+    }
     const rings=nodes.map((p,i)=>{
       const dir=M.norm(M.sub(nodes[Math.min(nodes.length-1,i+1)],nodes[Math.max(0,i-1)]));
       let u=M.cross(dir,[0,1,0]);if(M.length(u)<.01)u=[1,0,0];
@@ -38,7 +48,14 @@ function emit(mesh,f,s,stand,bounds,walking,height,props){
     for(let i=1;i<rings.length;i++){
       const p=mix(nodes[i-1],nodes[i],.5);if(!owner(p[0],p[2]))continue;
       for(let k=0;k<steps;k++){const j=(k+1)%steps;
-        mesh.quad(rings[i-1][k],rings[i-1][j],rings[i][j],rings[i][k],tint(color,.87+.13*(k%3)/2),-16);}
+        const A=rings[i-1][k],B=rings[i-1][j],C=rings[i][j],D=rings[i][k],start=mesh.data.length;
+        mesh.quad(A,B,C,D,tint(color,.93+.07*(k%3)/2),-20,grain(nodes[i-1],nodes[i]));
+        if(steps>=5&&mesh.data.length===start+66){
+          const P=vertex(...nodes[i-1]),Q=vertex(...nodes[i]);
+          for(const [n,[edge,center]] of [[A,P],[B,P],[C,Q],[A,P],[C,Q],[D,Q]].entries()){
+            const normal=M.norm(M.sub(edge,center));for(let axis=0;axis<3;axis++)mesh.data[start+11*n+3+axis]=normal[axis];
+          }
+        }}
     }
   }
   function tread(route){
@@ -56,7 +73,7 @@ function emit(mesh,f,s,stand,bounds,walking,height,props){
       const p=mix(nodes[i-1],nodes[i],.5);if(!owner(p[0],p[2]))continue;
       for(let k=0;k<rings[i].length;k++){
         const j=(k+1)%rings[i].length,c=k===1||k===2?heart:k===0?moss:bark;
-        mesh.quad(rings[i-1][k],rings[i][k],rings[i][j],rings[i-1][j],tint(c,.94+.06*Math.sin(i*.41+k)),k===1||k===2?-18:-16);
+        mesh.quad(rings[i-1][k],rings[i][k],rings[i][j],rings[i-1][j],tint(c,.94+.06*Math.sin(i*.41+k)),k===1||k===2?-18:-20,grain(nodes[i-1],nodes[i]));
       }
       if(!props.includes(route.id))props.push(route.id);
     }
@@ -96,10 +113,12 @@ function emit(mesh,f,s,stand,bounds,walking,height,props){
     }
   }
   // Interlocked prop-root vaults. The passage runs under the bridge along the perpendicular.
+  let dripRoot;
   for(const [i,v] of [-5.8,-.9,4.9].entries()){
     const d=g.span,bend=.9*Math.sin(i*2+.6),h=4.5+.64*Math.cos(i*2);
     const centers=[[0,4.8,-.3],[d*.19,1.4,v+.8],[d*.30,2.15,v-.65],[d*.40,h,v],[d*.56,h+.42,v+bend],[d*.69,3.1,v-.3],[d*.77,1.25,v+.8],[d,6,0]]
       .map(([u,y,z])=>point(u,y,z));
+    if(i===2)dripRoot=centers[4];
     log(centers,[1.06,1.18,.95,.85,.76,1.05,1.37,1.26],bark,walking?9:5);
     for(const k of [1,6]){
       const p=centers[k],toe=[p[0]+g.axis[0]*.65,0,p[2]+g.axis[1]*.65];toe[1]=soil(toe[0],toe[2])-.5;
@@ -107,6 +126,7 @@ function emit(mesh,f,s,stand,bounds,walking,height,props){
     }
   }
   if(owner(...mid))props.push(g.id);
+  root.SphereCanopyDress.emit({mesh,stand,walking,g,owner,soil,point,vertex,log,dripRoot});
 }
 root.SphereCanopyGeometry={projection,emit};
 })(typeof window==='undefined'?globalThis:window);

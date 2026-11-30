@@ -55,7 +55,7 @@ export function growCanopy(trees,fallen){
       })});
     }
     if(paths.length!==4)continue;
-    const bank=chart(...middle),pool=chart(middle[0]+3.9,.95),crown=chart(...C);
+    const bank=chart(...middle),pool=chart(middle[0]+2.25,3.90),crown=chart(...C);
     const entrance=chart(middle[0],14),exit=chart(middle[0],-14);
     const hosts=[a,b].map((t,i)=>({id:t.id,local:xy(t),height:t.heightM,phase:t.phase,radius:t.radiusM,
       lower:chart(...(i?B:A)),crown:i?crown:null}));

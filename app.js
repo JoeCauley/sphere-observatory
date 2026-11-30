@@ -164,6 +164,7 @@
  function previewViewport(rect,now,live){
   const fieldSize=window.SphereFieldCamera?.size(rect);
   if(fieldSize)return fieldSize;
+  if(renderer.spatialUpscaling==='quality'||renderer.spatialUpscaling==='native-display'){const scale=Math.min(devicePixelRatio||1,Math.sqrt(3840*2160/Math.max(1,rect.width*rect.height)));return {width:Math.max(1,Math.round(rect.width*scale)),height:Math.max(1,Math.round(rect.height*scale)),adaptiveScale:1};}
   const requested=Math.min(devicePixelRatio||1,1.5)*state.quality;
   const adaptiveScale=$('adaptivePreview')?.checked!==false && live ? previewQuality.update(renderer.gpuMs,1000/previewFps,now,renderer.lastGpuFrame) : 1;
   const scale=Math.min(requested*adaptiveScale,Math.sqrt(3840*2160/Math.max(1,rect.width*rect.height)));

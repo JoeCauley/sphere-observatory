@@ -5,6 +5,8 @@ export async function prepareCanopyWalk(){
   await prepareClearFlight({...wallDeparture(),serviceDoor:true,forestWalk:true});
   const app=window.SphereApp,stage=window.SphereStageFrame,item=SphereBiomeLibrary.entry('super-jungle');
   app.setState({...app.getState(),fov:75,quality:1,time:44101.062,timeRate:1,playing:false});
+  app.renderer.spatialUpscaling=new URLSearchParams(location.search).get('display')==='native'?'native-display':'quality';
+  document.getElementById('spatialUpscaler').value=app.renderer.spatialUpscaling;
   const base={...item.occurrence.tree.local,altitudeM:2,yaw:0,pitch:0,mode:'walk'};
   const s=cameraState(window,item,base),stand=SphereGround.forestStand(s),g=stand?.network;
   if(!g)throw Error('This forest has no connected canopy near the fallen tree.');

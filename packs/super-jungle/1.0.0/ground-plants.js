@@ -14,17 +14,18 @@ function noise(x,z,s){
   return mix(mix(hash(i,j,s),hash(i+1,j,s),u),mix(hash(i,j+1,s),hash(i+1,j+1,s),u),v);
 }
 function shape(id){
-  const vertices=[],indices=[];
-  function triangle(a,b,c,leaf=false) {
+  const vertices=[],indices=[],farVertices=[],farIndices=[];
+  function triangle(a,b,c,leaf=false,far=false) {
+    const positions=far?farVertices:vertices,references=far?farIndices:indices;
     const dir=M.cross(sub(b,a),sub(c,a)),length=Math.hypot(...dir);
     if(length<1e-10)return;
     let normal=mul(dir,1/length);if(leaf&&normal[1]<0)normal=mul(normal,-1);
-    const i=vertices.length/6;for(const p of [a,b,c])vertices.push(...p,...normal);indices.push(i,i+1,i+2);
+    const i=positions.length/6;for(const p of [a,b,c])positions.push(...p,...normal);references.push(i,i+1,i+2);
   }
   function stick(a,b,rad,endRad=rad*.7){
     const u=M.norm(sub(b,a)),f=M.norm(M.cross(u,Math.abs(u[1])>.88?[1,0,0]:[0,1,0])),g=M.cross(u,f);
     const edge=(p,r,i)=>add(p,add(mul(f,r*Math.cos(i*tau/3)),mul(g,r*Math.sin(i*tau/3))));
-    for(let i=0;i<3;i++){const A=edge(a,rad,i),B=edge(a,rad,i+1),C=edge(b,endRad,i+1),D=edge(b,endRad,i);triangle(A,B,C);triangle(A,C,D);}
+    for(let i=0;i<3;i++){const A=edge(a,rad,i),B=edge(a,rad,i+1),C=edge(b,endRad,i+1),D=edge(b,endRad,i);triangle(A,B,C);triangle(A,C,D);if(rad>.035){triangle(A,B,C,false,true);triangle(A,C,D,false,true);}}
   }
   function leaf(p,a,len,width,lift,drop,form='point'){
     const lobe=form==='ivy';
@@ -32,9 +33,13 @@ function shape(id){
                         [[0,0],[.25,-.72],[.55,-1],[.84,-.48],[1,0],[.84,.48],[.55,1],[.25,.72]];
     const point=(u,v,crease=0)=>along(p,a,len*u,lift*u+Math.sin(Math.PI*u)*len*.08-drop*u*u+.035*width*v+crease,width*v);
     const mid=point(.42,0,.18*width);
+    // Beyond 32 m keep both planes of the folded blade and its silhouette.
+    // Thin stem tessellation is below the useful detail of a moving field view.
+    const root=point(0,0),tip=point(1,0),left=point(.48,-1),right=point(.48,1);
+    triangle(root,left,tip,true,true);triangle(root,tip,right,true,true);
     for(let n=0;n<contour.length;n++)triangle(mid,point(...contour[n]),point(...contour[(n+1)%contour.length]),true);
   }
-  function finish(){return env.createPrototype({id,vertices,indices,wind:true});}
+  function finish(){return env.createPrototype({id,lods:[{vertices,indices},{vertices:farVertices,indices:farIndices}],lodDistances:[0,.032],wind:true});}
   return {stick,leaf,finish};
 }
 function fern(variant){
@@ -80,7 +85,31 @@ function runner(variant){
 }
 
 // A 16 m occurrence cell owns each stem once. The camera only selects resident cells.
-const prototypes=[fern(0),fern(1),shrub(0),shrub(1),runner(0),runner(1)];
+function treeFern(variant){
+  const b=shape('jungle-tree-fern-'+variant),h=2.6+.75*variant,crown=[.24,h,-.12];
+  b.stick([0,0,0],[.12,h*.55,.05],.16,.125);b.stick([.12,h*.55,.05],crown,.125,.088);
+  for(let j=0;j<9;j++){
+    const a=j*2.39996+variant*.9,L=1.52+.9*hash(j,variant,29);
+    const at=t=>along(crown,a,L*t,1.35*t-1.95*t*t,.18*t*t*Math.sin(a));
+    for(let k=0;k<4;k++)b.stick(at(k/4),at((k+1)/4),.032*(1-.17*k));
+    for(let k=1;k<8;k++)for(const side of [-1,1]){
+      const t=k/8,len=.23+.52*Math.sin(t*Math.PI);
+      b.leaf(at(t),a+side*(1.13-.45*t),len,.102*len,.07,-.02+.25*t);
+    }
+  }
+  return b.finish();
+}
+function heliconia(variant){
+  const b=shape('jungle-paddle-'+variant);
+  for(let k=0;k<7;k++){
+    const a=2.4*k+variant,h=.94+.92*hash(k,variant,44),shoulder=along([0,0,0],a,.49,h);
+    b.stick([0,0,0],shoulder,.032,.025);
+    b.leaf(shoulder,a,1.45+.89*hash(k,variant,11),.31+.13*hash(k,variant,31),.49,.75+.25*variant);
+  }
+  return b.finish();
+}
+
+let prototypes;
 const cellM=16;
 function gardenCell(state,frame,stand,map,i,j){
   const g=stand.network,instances=[],salt=g.seed|0,mid=map.plane((i+.5)*cellM,(j+.5)*cellM);
@@ -101,6 +130,17 @@ function gardenCell(state,frame,stand,map,i,j){
     const proto=prototypes[kind*2+(random(7)>.53?1:0)];
     instances.push(env.createInstance({prototypeId:proto.id,origin:[a,y+.000005,b],scale:.001*size,quaternion:[0,Math.sin(th*.5),0,Math.cos(th*.5)],colour:[...mat.map(v=>v*shade),1],phase:random(8),addressKey:patch.id+'/'+k,boundsRadius:.0026*size}));
   }
+  for(let k=0;k<5;k++){
+    const rnd=n=>hash(i*23+k,j,g.seed+n),x=(i+rnd(101))*cellM,z=(j+rnd(103))*cellM;
+    const core=Math.hypot(x-g.bank[0],z-g.bank[1]),dist=SphereJungleSoil.corridor(stand,x,z);
+    if(dist>155||core<8||rnd(104)>(core<75?.84:.35))continue;
+    const [a,b]=map.plane(x,z);if(!SphereGround.canPlant(state,frame,a,b,1.8))continue;
+    const [u,v]=SphereJungleSoil.poolCoordinates(g,x,z);if(Math.hypot(u/3.75,v/3.05)<1.4)continue;
+    const type=k%2,colour=type?[.058,.181,.069,1]:[.051,.148,.073,1];
+    const y=SphereGround.height(state,frame,a,b),yaw=rnd(105)*tau,size=(type?.78:1.20)+rnd(107)*.99;
+    const proto=prototypes[6+2*type+(rnd(106)>.5?1:0)];
+    instances.push(env.createInstance({prototypeId:proto.id,origin:[a,y,b],scale:.001*size,quaternion:[0,Math.sin(yaw*.5),0,Math.cos(yaw*.5)],colour,phase:rnd(113),addressKey:patch.id+'/sapling/'+k,boundsRadius:.0068*size}));
+  }
   return patch;
 }
 const smoothstep=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
@@ -108,6 +148,7 @@ let resident=null;
 function clear(){resident=null;}
 function garden(state,stand){
   if(!stand?.network||!state.siteAnchor)return null;
+  prototypes??=[fern(0),fern(1),shrub(0),shrub(1),runner(0),runner(1),treeFern(0),treeFern(1),heliconia(0),heliconia(1)];
   const anchor=state.terrainAnchor||state.siteAnchor,signature=stand.id+'/'+anchor.join('/');
   if(!resident||resident.signature!==signature){
     const frame=SphereGround.frame(state),map=SphereCanopyGeometry.projection(frame,state,stand);

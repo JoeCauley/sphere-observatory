@@ -128,10 +128,11 @@ function tick(time){
   const moving=!!(script||keys.size||drag||app.playing);
   const {width,height,adaptiveScale}=app.previewViewport(canvas.getBoundingClientRect(),time,moving);
   const stamp=[pose.mode,pose.eastM,pose.northM,pose.altitudeM,pose.yaw,pose.pitch,app.sceneSeconds,app.viewRevision,width,height].join('/');
-  if(dirty||stamp!==lastPaint||app.renderer.needsFrame||host.SphereFieldCamera?.need(canvas)){
+  if(forest?.network||dirty||stamp!==lastPaint||app.renderer.needsFrame||host.SphereFieldCamera?.need(canvas)){
     const s=stateAt(pose);
     if(pose.mode==='walk'&&walker){s.walkMode=true;s.walkSurface=true;s.siteAnchor=walker.siteAnchor;s.terrainAnchor=walker.terrainAnchor;s.walkPosition=walker.walkPosition;}
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+    s.groveTime=forest?.network?time/1000:undefined;
     const source=host.SphereStageFrame.drawHabitat(s,width,height,!!district,adaptiveScale);
     context.drawImage(source,0,0,width,height);host.SphereFieldCamera?.submit(canvas);dirty=false;lastPaint=stamp;
   }

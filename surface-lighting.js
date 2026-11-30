@@ -58,6 +58,14 @@ float structureCascade(vec3 relative,vec3 n,int cascade){
  vec2 uv=vec2(dot(p,uShadowRight),dot(p,uShadowUp))/(2.*extent)+.5;
  float receiver=dot(p,uShadowRay)/(2.*uShadowScale.z)+.5-texel*.12/(2.*uShadowScale.z);
  if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.)))||receiver<=0.||receiver>=1.)return 1.;
+ if(uShadowScale.x<.12){
+  // Four neighbouring depth comparisons vary continuously as a leaf edge crosses a texel.
+  vec2 pixel=uv*uShadowScale.w-.5,origin=(floor(pixel)+.5)/uShadowScale.w,offset=vec2(1./uShadowScale.w,0.);
+  vec2 f=fract(pixel);f=f*f*(3.-2.*f);
+  vec4 depths=vec4(shadowFetch(origin,cascade),shadowFetch(origin+offset,cascade),shadowFetch(origin+offset.yx,cascade),shadowFetch(origin+offset.xx,cascade));
+  vec4 light=step(vec4(receiver),depths);
+  return mix(mix(light.x,light.y,f.x),mix(light.z,light.w,f.x),f.y);
+ }
  float blocked=0.,depth=0.;
  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){float z=shadowFetch(uv+vec2(x,y)*1.5/uShadowScale.w,cascade);if(z<receiver){depth+=z;blocked+=1.;}}
  float separation=blocked>0.?max(0.,receiver-depth/blocked)*2.*uShadowScale.z:0.;
@@ -74,7 +82,7 @@ float structureShadow(vec3 relative,vec3 n){
  if(uLocalShadowQuality==0)return 1.;
  vec3 p=relative-uShadowCentre[0];float a=max(abs(dot(p,uShadowRight)),abs(dot(p,uShadowUp)))/uShadowScale.x;
  vec3 q=relative-uShadowCentre[1];float b=max(abs(dot(q,uShadowRight)),abs(dot(q,uShadowUp)))/uShadowScale.y;
- if(b>=1.)return 1.;float farShadow=structureCascade(relative,n,1);
+ if(b>=1.)return 1.;if(a<.86)return mix(structureCascade(relative,n,0),1.,smoothstep(.88,1.,b));float farShadow=structureCascade(relative,n,1);
  float result=a<.86?structureCascade(relative,n,0):a<1.?mix(structureCascade(relative,n,0),farShadow,smoothstep(.86,1.,a)):farShadow;
  return mix(result,1.,smoothstep(.88,1.,b));
 }

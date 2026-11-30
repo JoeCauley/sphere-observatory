@@ -130,8 +130,8 @@ void main(){vec3 center=mapped(texture(source,vUV).rgb);if(edgeAA==0){fragColor=
   }
   frameLayout(s,width,height,{exportFrame=false,adaptiveScale=1,facePass=false}={}){
    if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1)throw Error('Exact full output viewport required');
-   const diagnostic=['objectid','lightid','surfaceLight','distance','geographyid'].includes(s.viewMode),budget=(exportFrame?3840*2160*4:1920*1080*adaptiveScale*adaptiveScale)/(facePass?6:1),factor=s.antialias>=2&&!diagnostic?Math.max(1,Math.min(2,Math.sqrt(budget/(width*height)),this.maxSize/width,this.maxSize/height)):1,rw=Math.floor(width*factor),rh=Math.floor(height*factor),linear=this.linearSupported&&(!s.viewMode||s.viewMode==='material');
-   return {width,height,rw,rh,smooth:rw>width||rh>height,linear,silhouettes:linear&&s.antialias===3&&s.collection&&s.layoutVersion===2,antialias:s.antialias,exportFrame,adaptiveScale,facePass};
+   const diagnostic=['objectid','lightid','surfaceLight','distance','geographyid'].includes(s.viewMode),budget=(exportFrame?3840*2160*4:1920*1080*adaptiveScale*adaptiveScale)/(facePass?6:1),factor=s.antialias>=2&&!diagnostic?Math.max(1,Math.min(2,Math.sqrt(budget/(width*height)),this.maxSize/width,this.maxSize/height)):1,fsr=this.spatialUpscaling==='quality'&&this.linearSupported&&!exportFrame&&!facePass&&!window.SphereFieldCamera?.capturing&&(!s.viewMode||s.viewMode==='material')&&s.projection!=='panorama',rw=fsr?Math.max(1,Math.round(width*2/3)):Math.floor(width*factor),rh=fsr?Math.max(1,Math.round(height*2/3)):Math.floor(height*factor),linear=this.linearSupported&&(!s.viewMode||s.viewMode==='material');
+   return {width,height,rw,rh,fsr,smooth:rw>width||rh>height,linear,silhouettes:linear&&s.antialias===3&&s.collection&&s.layoutVersion===2,antialias:s.antialias,exportFrame,adaptiveScale,facePass};
   }
   draw(s,width,height,{exportFrame=false,adaptiveScale=1,facePass=false}={}){
    if(this.disposalStarted)throw Error('The renderer is being disposed.');
@@ -159,7 +159,7 @@ void main(){vec3 center=mapped(texture(source,vUV).rgb);if(edgeAA==0){fragColor=
    if(s.collection&&s.layoutVersion===2){this.program=installedProgram?.program??this.modernProgram;this.uniforms=installedProgram?.uniforms??this.modernUniforms;}
     else if(window.SphereLegacyShaders){if(!this.legacyProgram){const compiled=SphereGLProgram(gl,SphereLegacyShaders.vertex,SphereLegacyShaders.fragment);this.legacyProgram=compiled.p;this.legacyUniforms=compiled.u;}this.program=this.legacyProgram;this.uniforms=this.legacyUniforms;}
    if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;}
-   const {rw,rh,smooth,linear,silhouettes}=this.frameLayout(s,width,height,{exportFrame,adaptiveScale,facePass});
+   const {rw,rh,fsr,smooth,linear,silhouettes}=this.frameLayout(s,width,height,{exportFrame,adaptiveScale,facePass});
    if(linear){
     if(!this.lightBuffer){this.lightBuffer=gl.createFramebuffer();this.lightTexture=gl.createTexture();this.depthTexture=gl.createTexture();}
     gl.bindFramebuffer(gl.FRAMEBUFFER,this.lightBuffer);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.lightTexture);
@@ -220,8 +220,12 @@ void main(){vec3 center=mapped(texture(source,vUV).rgb);if(edgeAA==0){fragColor=
    this.renderInfo.borderEnvironment=null;
    this.renderInfo.walkingStation=!facePass?window.SphereStageFrame?.drawWalkingStation?.(stationState,rw,rh,linear,this.renderInfo,linear?this.lightBuffer:smooth?this.aaBuffer:null):null;
    gl.disable(gl.DEPTH_TEST);
-   if(linear){const image=this.weather?this.weather.draw(s,this,rw,rh):this.lightTexture;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,width,height);gl.useProgram(this.resolve);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,image);gl.uniform1i(this.resolveSource,1);gl.uniform1f(this.resolveExposure,s.exposure);gl.uniform1i(this.resolveEdge,s.antialias===3?1:0);gl.drawArrays(gl.TRIANGLES,0,3);gl.activeTexture(gl.TEXTURE0);}
+   if(linear){const image=this.weather?this.weather.draw(s,this,rw,rh):this.lightTexture;
+    if(fsr){this.spatialPass??=new SphereSpatialUpscaler(gl);this.spatialPass.prepare(rw,rh,width,height);}
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fsr?this.spatialPass.targets[0].fbo:null);gl.viewport(0,0,fsr?rw:width,fsr?rh:height);gl.useProgram(this.resolve);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,image);gl.uniform1i(this.resolveSource,1);gl.uniform1f(this.resolveExposure,s.exposure);gl.uniform1i(this.resolveEdge,s.antialias===3?1:0);gl.drawArrays(gl.TRIANGLES,0,3);gl.activeTexture(gl.TEXTURE0);}
    else if(smooth){gl.bindFramebuffer(gl.READ_FRAMEBUFFER,this.aaBuffer);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null);gl.blitFramebuffer(0,0,rw,rh,0,0,width,height,gl.COLOR_BUFFER_BIT,gl.LINEAR);gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
+    if(fsr)this.spatialPass.present(width,height);
+    this.renderInfo.upscaler=fsr?"FSR 1 Quality":"native";
     if(timerQuery){gl.endQuery(this.timer.TIME_ELAPSED_EXT);this.timerFrameIds??=new WeakMap();this.timerFrameIds.set(timerQuery,frameId);this.queries.push(timerQuery);timerQuery=null;}
    // Export callers immediately read the canvas (toBlob/toDataURL). Complete
    // the GPU resolve before handing the frame to the browser's image encoder.
@@ -247,7 +251,7 @@ void main(){vec3 center=mapped(texture(source,vUV).rgb);if(edgeAA==0){fragColor=
    this.disposalStarted=true;window.SphereStageFrame?.releaseRendererSurvey?.(this);for(const controller of this.prepareControllers||[])controller.abort();const gl=this.gl;this.disposedChildren??=new WeakSet();
    const child=value=>{if(value?.dispose&&!this.disposedChildren.has(value)){value.dispose();this.disposedChildren.add(value);}};
    if(this.biomeLocal?.isActive())this.biomeLocal.deactivate();child(this.biomeLocal);if(this.biomeLocal)window.SphereMainSurfaceSlot?.clear(this.biomeLocal);
-   child(this.biomeOverview);child(this.vegetationPopulation?.lifecycle);for(const name of ['previewLight','biomes','heroes','worldTextures','woundTextures','finishes','localShadows','geometry','environment','groveEnvironment','meadowGround','grass','meadow'])child(this[name]);child(window.SphereEdgeStreaming);child(window.SphereGround);child(this.weather);child(this.panorama);
+   child(this.biomeOverview);child(this.vegetationPopulation?.lifecycle);for(const name of ['previewLight','biomes','heroes','worldTextures','woundTextures','finishes','localShadows','geometry','environment','groveEnvironment','spatialPass','meadowGround','grass','meadow'])child(this[name]);child(window.SphereEdgeStreaming);child(window.SphereGround);child(this.weather);child(this.panorama);
    const destroy=(method,value)=>{if(gl.isContextLost())return;gl[method](value);if(gl.getError()!==gl.NO_ERROR&&!gl.isContextLost())throw Error('The renderer could not finish '+method+'. Its resource is retained for retry.');};
    const programs=new Set(['modernProgram','program','legacyProgram','resolve'].map(name=>this[name]).filter(Boolean));
    if(!gl.isContextLost()&&programs.has(gl.getParameter(gl.CURRENT_PROGRAM))){gl.useProgram(null);if(!gl.isContextLost()&&(gl.getError()!==gl.NO_ERROR||gl.getParameter(gl.CURRENT_PROGRAM)!==null))throw Error('The renderer could not unbind its current program. Its programs are retained for retry.');}
