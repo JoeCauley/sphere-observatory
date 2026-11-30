@@ -21,6 +21,21 @@ async function ensureCurrent({initial=false,force=false}={}){
   // All chosen images are uploaded. Reveal their settled appearance together.
   for(const key of ['biomes','heroes','woundTextures'])for(const layer of plan[key])if(R[key]?.loadedAt)R[key].loadedAt[layer]=Math.min(R[key].loadedAt[layer],performance.now()-1000);
   const {width,height}=A.previewViewport($('viewport').getBoundingClientRect(),performance.now(),false);
+  if(initial&&R.spatialUpscaling==='quality'&&width*height>1280*720){
+   // Populate the driver pipelines at a small size under the loading screen.
+   // Drain this submission before allocating and drawing the first full-size view.
+   const scale=640/Math.max(width,height),gl=R.gl;
+   R.draw(s,Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)));
+   const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+   if(!fence)throw Error('The graphics driver could not prepare the first upscaled frame.');
+   try{
+    gl.flush();
+    let state=gl.clientWaitSync(fence,0,0);
+    while(state===gl.TIMEOUT_EXPIRED&&!signal.aborted){await paint();state=gl.clientWaitSync(fence,0,0);}
+    if(signal.aborted||id!==ticket)return;
+    if(state===gl.WAIT_FAILED||gl.isContextLost())throw Error('The graphics driver interrupted the first upscaled frame.');
+   }finally{gl.deleteSync(fence);}
+  }
   R.draw(s,width,height);
   await paint();if(signal.aborted||id!==ticket)return;
   started=true;active=false;if(!overlay.hasAttribute('data-opening')){overlay.hidden=true;overlay.setAttribute('aria-busy','false');}A.setBusy(false,{keepKeys:true});A.draw();

@@ -160,6 +160,10 @@ void main(){vec3 center=mapped(texture(source,vUV).rgb);if(edgeAA==0){fragColor=
     else if(window.SphereLegacyShaders){if(!this.legacyProgram){const compiled=SphereGLProgram(gl,SphereLegacyShaders.vertex,SphereLegacyShaders.fragment);this.legacyProgram=compiled.p;this.legacyUniforms=compiled.u;}this.program=this.legacyProgram;this.uniforms=this.legacyUniforms;}
    if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;}
    const {rw,rh,fsr,smooth,linear,silhouettes}=this.frameLayout(s,width,height,{exportFrame,adaptiveScale,facePass});
+   if(fsr){
+    this.spatialPass??=new SphereSpatialUpscaler(gl);
+    this.spatialPass.prepare(rw,rh,width,height);
+   }
    if(linear){
     if(!this.lightBuffer){this.lightBuffer=gl.createFramebuffer();this.lightTexture=gl.createTexture();this.depthTexture=gl.createTexture();}
     gl.bindFramebuffer(gl.FRAMEBUFFER,this.lightBuffer);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.lightTexture);
@@ -221,7 +225,6 @@ void main(){vec3 center=mapped(texture(source,vUV).rgb);if(edgeAA==0){fragColor=
    this.renderInfo.walkingStation=!facePass?window.SphereStageFrame?.drawWalkingStation?.(stationState,rw,rh,linear,this.renderInfo,linear?this.lightBuffer:smooth?this.aaBuffer:null):null;
    gl.disable(gl.DEPTH_TEST);
    if(linear){const image=this.weather?this.weather.draw(s,this,rw,rh):this.lightTexture;
-    if(fsr){this.spatialPass??=new SphereSpatialUpscaler(gl);this.spatialPass.prepare(rw,rh,width,height);}
     gl.bindFramebuffer(gl.FRAMEBUFFER,fsr?this.spatialPass.targets[0].fbo:null);gl.viewport(0,0,fsr?rw:width,fsr?rh:height);gl.useProgram(this.resolve);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,image);gl.uniform1i(this.resolveSource,1);gl.uniform1f(this.resolveExposure,s.exposure);gl.uniform1i(this.resolveEdge,s.antialias===3?1:0);gl.drawArrays(gl.TRIANGLES,0,3);gl.activeTexture(gl.TEXTURE0);}
    else if(smooth){gl.bindFramebuffer(gl.READ_FRAMEBUFFER,this.aaBuffer);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null);gl.blitFramebuffer(0,0,rw,rh,0,0,width,height,gl.COLOR_BUFFER_BIT,gl.LINEAR);gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
     if(fsr)this.spatialPass.present(width,height);
