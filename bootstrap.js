@@ -68,6 +68,9 @@ try{
     await openWallRoute(borderRoute);
   };
  }else await window.SphereWatershedJourney?.openLink();
+ if(query.get('weather')==='off'){
+   const app=window.SphereApp;app.setState({...app.getState(),clouds:false,cavityHaze:0,weatherStrength:0,atmosphere:0});
+ }
  if(window.SphereApp.renderer.modernUniforms?.uInstalledBiomes)await window.SphereBiomeSurface?.ready;
  const prepared=await window.SphereLoading.start();
  // A failed asset can be retried, or bypassed using the existing simpler surface action.

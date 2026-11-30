@@ -70,14 +70,21 @@ export class IndustryRenderer extends Renderer {
    const edge=(-clearance*longest/18000-Math.sin(p.pitch))/(Math.max(.00001,Math.cos(p.pitch))*tangent);
    skip=Math.max(0,Math.min(this.canvas.height,Math.floor((1+edge)*this.canvas.height*.5)-2));
   }
-  if(skip){
+  if(skip && !this.joinedSurface){
    gl.disable(gl.SCISSOR_TEST);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
    gl.enable(gl.SCISSOR_TEST);gl.scissor(0,skip,this.canvas.width,this.canvas.height-skip);
   }
-  let m;try{m=super.draw(this.environment,this.emptyStage,{inspection:'surface',timing:false});}
-  finally{if(skip)gl.disable(gl.SCISSOR_TEST);}
+  let m={};
+  if(this.joinedSurface){
+   gl.viewport(0,0,this.canvas.width,this.canvas.height);
+   gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
+   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  }else{
+   try{m=super.draw(this.environment,this.emptyStage,{inspection:'surface',timing:false});}
+   finally{if(skip)gl.disable(gl.SCISSOR_TEST);}
+  }
   field.begin(p,this.canvas.width/this.canvas.height);
-  const ground=field.meshAt([p.eastM,p.northM]);gl.uniform1f(ground.uFarBase,1);this.groundBatch.draw();field.ground();field.skyline();
+  const ground=field.meshAt([p.eastM,p.northM]);gl.uniform1f(ground.uFarBase,1);if(!this.joinedSurface)this.groundBatch.draw();field.ground();field.skyline();
   const f=this.facility,dist=Math.hypot(p.eastM-f.center[0],p.northM-f.center[1],p.altitudeM-DATUM_M);
   const far=dist>450;
   if(dist<7500){

@@ -61,7 +61,14 @@ function createHandler({root=__dirname, storePath=path.join(root,'installed-biom
       const data=JSON.stringify(next,null,1)+'\n';
       if(Buffer.byteLength(data)>storeLimit)return reply(res,413,{error:'Store is full'});
       await fs.writeFile(storePath+'.writing',data);
-      await fs.rename(storePath+'.writing',storePath);
+      // Windows file indexers can briefly hold an incompatible share mode.
+      for(let attempt=0;;attempt++){
+        try{await fs.rename(storePath+'.writing',storePath);break;}
+        catch(error){
+          if(!['EPERM','EBUSY','EACCES'].includes(error.code)||attempt===7)throw error;
+          await new Promise(resolve=>setTimeout(resolve,20*(attempt+1)));
+        }
+      }
       reply(res,200,patch ? next : {saved:true});
     };
     const pending=writes.then(write); writes=pending.catch(()=>{}); await pending;
@@ -100,7 +107,7 @@ function createHandler({root=__dirname, storePath=path.join(root,'installed-biom
       }
       if(req.method==='HEAD'){res.writeHead(200,{...headers,'Content-Type':type,'Content-Length':String(stat.size)});return res.end();}
       return reply(res,200,await fs.readFile(file),type,headers);
-    } catch(error) { const gone=error.code==='ENOENT'||error.code==='EISDIR'; return reply(res,gone?404:500,gone?'Not found':'Observatory request failed','text/plain'); }
+    } catch(error) { const gone=error.code==='ENOENT'||error.code==='EISDIR'; if(!gone)console.error('Observatory request',name,error.code||error.message); return reply(res,gone?404:500,gone?'Not found':'Observatory request failed','text/plain'); }
   };
 }
 module.exports={createHandler};

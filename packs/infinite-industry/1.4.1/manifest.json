@@ -72,8 +72,8 @@
   "assets": [
     {
       "path": "app.js",
-      "bytes": 26989,
-      "sha256": "a4e053fb6fff3d7e8f3b703699bd5408bda701d13597a4d6623b99bff3876077"
+      "bytes": 27871,
+      "sha256": "59eeb2ab315a5f832964d652ff2e2247ff5e6631394b868341ba47f26e5fcb31"
     },
     {
       "path": "ascent.js",
@@ -152,8 +152,8 @@
     },
     {
       "path": "renderer.js",
-      "bytes": 7696,
-      "sha256": "17b41dc0a41cae62c10d770872fa20cc58e209894a9c32c438112f5b3f634eb8"
+      "bytes": 8021,
+      "sha256": "82811602c435678917f9dc5a6dba3052b7893c9cb19bc277b60b27475fa734f2"
     },
     {
       "path": "style.css",
@@ -311,6 +311,11 @@
       "path": "../../kit/mill-transaction.mjs",
       "bytes": 902,
       "sha256": "f63e5695014bc1505579438ce1d53baa203cae261ed0dd24325a89fcd7d3ef12"
+    },
+    {
+      "path": "../../kit/approach-motion.mjs",
+      "bytes": 2786,
+      "sha256": "487ceb777349cf77aedd145e164a79dd33c6dc042246b67e289eb58ac2c9bef3"
     }
   ],
   "limits": [

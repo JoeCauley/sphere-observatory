@@ -117,7 +117,8 @@
 
   function setFlightView(state) {
     if (!library().matchesWorld(state)) throw Error('The active world changed during the flight.');
-    window.SphereApp.setState(state);
+    const diagnostic=new URLSearchParams(location.search).get('weather')==='off';
+    window.SphereApp.setState(diagnostic?{...state,clouds:false,weatherStrength:0,cavityHaze:0,atmosphere:0}:state);
   }
 
   function say(text) {
@@ -430,8 +431,9 @@
   // exchanged only while it is opaque. A contract biome stops and starts inside its own declared
   // blind, where its own picture is already cloud, so the host's cloud arrives over cloud.
   let cloudLayer = null, cloudRecipe;
-  const inBlind = scene => ['meadow-mist','works-vapour','city-smog'].includes(scene.atmosphere);
-  const arrivalQuery = scene => '?arrival=air&hold=1&fromM='+(inBlind(scene)?'blind':scene.transport?scene.atmosphereRules.farM:HANDOFF_KM*1000);
+  const surveyedFlight = scene => ['meadow-mist','works-vapour'].includes(scene?.atmosphere);
+  const inBlind = scene => scene.atmosphere==='city-smog';
+  const arrivalQuery = scene => '?arrival=air&hold=1&fromM='+(inBlind(scene)?'blind':surveyedFlight(scene)||scene.transport?airOf(scene).farM:HANDOFF_KM*1000);
   function airOf(scene){
     if(!scene.atmosphereRules)return optics.atmosphere(scene.atmosphere);
     const {base,...rules}=scene.atmosphereRules;
@@ -706,8 +708,10 @@
     // These habitats paint this very renderer with their actual lens and terrain.
     // A second regional draw would replace its buffers with a different camera.
     if(api?.nativeView){c.frame.style.opacity='1';return true;}
+    if(c.joinedSurface && c.shell.style.opacity==='0' && !warm && !revealing)return false;
     const lowVacuum=!warm && p && c.packId==='border-transport' && p.altitudeM<c.regional.nearM && api.environment?.()?.air==='vacuum';
-    if(!p || (!warm && p.mode!=='flight' && !lowVacuum)){c.frame.style.opacity='1';hideSurvey();return false;}
+    const joined=c.joinedSurface===true;
+    if(!p || (!joined && !warm && p.mode!=='flight' && !lowVacuum)){c.frame.style.opacity='1';hideSurvey();return false;}
     const item=library().entry(c.id);if(!item)return false;
     const recipe=c.regional;
     const band=api.regionalAir??recipe;
@@ -723,23 +727,26 @@
       const surveyFraction=1-(api.roofBackdropWeight?.()??0);
       weight=Math.min(weight,1-aboveRoof*belowOverlap*(1-optics.layerWeight(-4500,0,edge))*surveyFraction);
     }
+    if(joined)weight=0;
     if(!warm){
-      c.frame.style.opacity=String(weight);
+      c.frame.style.opacity=joined?'1':String(weight);
       if(c.transport && p.altitudeM>=recipe.nearM){
         const label='Builder station approach · '+(p.altitudeM/1000).toFixed(1)+' km above the floor';
         if(c.where.textContent!==label)c.where.textContent=label;c.altitudeLabel=true;
       }else if(c.altitudeLabel){c.where.textContent=library().describe(library().entry(c.id));c.altitudeLabel=false;}
     }
     if(weight>=1 && !warm && !lowVacuum){hideSurvey();return false;}
-    const camera=warm?departureSurveyCamera(p,recipe):p;
+    const camera=warm && !joined?departureSurveyCamera(p,recipe):p;
     const app=window.SphereApp,s=app.getState(),rect=c.frame.getBoundingClientRect();
     if(rect.width<2 || rect.height<2)return false;
     const size=app.previewViewport(rect,now,s.playing||heldNavigation.size>0);
     const key=[lowVacuum,size.width,size.height,app.viewRevision,s.time,camera.eastM,camera.northM,camera.altitudeM,camera.yaw,camera.pitch,rect.width,rect.height,s.routeShades,s.exposure,
       camera.mode,s.playing,s.quality,devicePixelRatio,document.getElementById('adaptivePreview')?.checked].join('/');
-    if(c.regionalKey===key || now-(c.regionalStamp??-Infinity)<40)return true;
+    if(c.regionalKey===key || (!joined && now-(c.regionalStamp??-Infinity)<40))return true;
     const pose=geography.mainPose(s,item,camera,SphereAtlas,SphereWorld);
     pose.fov=c.frame.surfaceEntry?.horizontalFov??2*Math.atan(rect.width/rect.height/(api.flightFocal?.()??recipe.focal))*180/Math.PI;
+    if(joined){pose.clouds=false;pose.cavityHaze=0;}
+    if(new URLSearchParams(location.search).get('weather')==='off'){pose.atmosphere=0;pose.weatherStrength=0;pose.cavityHaze=0;pose.clouds=false;}
     pose.geometryDetail=false;pose.antialias=Math.min(pose.antialias??0,1);
     if(recipe.density===0 && !item.transport){pose.clouds=false;pose.textureDetail=false;pose.richMaterials=false;}
     if(lowVacuum){
@@ -759,7 +766,8 @@
     if(!c || !scene || !optics)return;
     c.regional=airOf(scene);
     c.shell.style.background='transparent';
-    if(c.packId==='border-transport'){
+    c.joinedSurface=surveyedFlight(scene);
+    if(c.packId==='border-transport' || c.joinedSurface){
       c.shell.classList.add('transport-flight');c.frame.style.background='transparent';
       const doc=c.frame.contentDocument;
       if(doc?.body){
@@ -768,6 +776,7 @@
         doc.documentElement.style.colorScheme=getComputedStyle(c.frame).colorScheme;
         doc.documentElement.style.background='transparent';
         doc.body.style.background='transparent';
+        const canvas=doc.querySelector('canvas');if(canvas)canvas.style.background='transparent';
       }
     }
     const bar=c.shell.firstElementChild;
@@ -1021,7 +1030,9 @@
       if (current !== opened) return;
       if (result.status === 'arrived' || result.status === 'taken-over') {
         if(geographic){enableRegional(opened,scene);opened.shell.style.opacity='1';opened.shell.style.pointerEvents='';cover(true);}
-        else await dissolve(opened.shell, opened.frame, true, 700);
+        else if(surveyedFlight(scene)){
+          enableRegional(opened,scene,true);opened.shell.style.opacity='1';opened.shell.style.pointerEvents='';cover(true);
+        }else await dissolve(opened.shell, opened.frame, true, 700);
       }
     }
     if(geographic && (result.status==='arrived'||result.status==='taken-over'))geographic.active=true;
@@ -1252,7 +1263,7 @@
     say('Descending toward ' + scene.name);
     const top = altitudeOf(pose), floor = floorKm(pose), sinkMs = paceMs(top, floor);
     if (from) lastFlight.arriveKm = Math.round(floor);
-    const matched=scene.transport||library().entry(opened.id)?.occurrence?.biome===1;
+    const matched=surveyedFlight(scene)||scene.transport||library().entry(opened.id)?.occurrence?.biome===1;
     const sinking = matched?Promise.resolve():sinkMain(pose, top, floor, sinkMs, easeIn);
     if (!matched && sinkMs > 500) sound('descend', sinkMs / 1000);
     let waiting,loaded=false;
@@ -1338,7 +1349,7 @@
           if(current!==here)return;
         }
         if (scene.contract && typeof api?.ascend !== 'function') throw Error('The departure pack could not start its ascent.');
-        const liftHeight = blind ? (blind.baseM + blind.topM) / 2 : scene.transport ? scene.atmosphereRules.farM : HANDOFF_KM * 1000;
+        const liftHeight = blind ? (blind.baseM + blind.topM) / 2 : (surveyedFlight(scene)||scene.transport) ? airOf(scene).farM : HANDOFF_KM * 1000;
         const lifting = audibleAscent(here, api, liftHeight, () => label('Lifting off · your place here is kept'));
         if (api && blind) clouded = cloudOverAscent(api, lifting);
         const result = await lifting;
@@ -1364,7 +1375,7 @@
       // Main is already moving when it comes into view. After a contract biome it starts
       // at the height the scene reached and keeps rising; otherwise the crossing has begun.
       flight.rehearsal = await rehearsal;
-      const released=scene.transport || here.packId==='infinite-new-york' || library().entry(here.id)?.occurrence?.biome===1?stationCamera(here,scene,window.SphereApp.getState()):null;
+      const released=surveyedFlight(scene) || scene.transport || here.packId==='infinite-new-york' || library().entry(here.id)?.occurrence?.biome===1?stationCamera(here,scene,window.SphereApp.getState()):null;
       const topA = altitudeOf(A), floorA = released?altitudeOf(released):low ? floorKm(A) : topA;
       flight.departKm = Math.round(floorA);
       setFlightView(released??withHeight(A, floorA));
@@ -1439,7 +1450,7 @@
       const rehearsal = rehearse(A, HANDOFF_KM, 12000);   // behind the scene, while it lifts off
       let blind = null; try { blind = api.air().blind ?? null; } catch {}
       if(!blind){await rehearsal;if(current!==leaving)return true;await prepareClearDeparture(leaving,scene);if(current!==leaving)return true;}
-      const liftHeight = blind ? (blind.baseM + blind.topM) / 2 : scene.transport ? scene.atmosphereRules.farM : HANDOFF_KM * 1000;
+      const liftHeight = blind ? (blind.baseM + blind.topM) / 2 : (surveyedFlight(scene)||scene.transport) ? airOf(scene).farM : HANDOFF_KM * 1000;
       const lifting = audibleAscent(leaving, api, liftHeight);
       if(blind)useAir(scene);
       const clouded = blind ? cloudOverAscent(api, lifting) : null;
@@ -1448,7 +1459,7 @@
       if (result !== 'revealed') { if (clouded) { await clouded; cloud().to(0, 400, 1); } await rehearsal; setFlightView(A); controls(false); cover(true); say('You have the controls. Still in ' + scene.name + '.'); return true; }
       leaving.shell.style.pointerEvents = 'none';
       await rehearsal;
-      const released=scene.transport || leaving.packId==='infinite-new-york' || library().entry(leaving.id)?.occurrence?.biome===1?stationCamera(leaving,scene,window.SphereApp.getState()):null;
+      const released=surveyedFlight(scene) || scene.transport || leaving.packId==='infinite-new-york' || library().entry(leaving.id)?.occurrence?.biome===1?stationCamera(leaving,scene,window.SphereApp.getState()):null;
       const top = altitudeOf(A), floor = released?altitudeOf(released):floorKm(A);
       setFlightView(released??withHeight(A, floor));
       const rising = released?glideStationCamera(released,A):floor < top ? sinkMain(A, floor, top, paceMs(top, floor), easeOut) : Promise.resolve();
@@ -1563,6 +1574,7 @@
   function presentCamera(source,pose,aspect,focal){
     const c=current?.frame.contentWindow===source?current:parked?.frame.contentWindow===source?parked:null;
     if(!c || !geography || !pose || !(aspect>0 && focal>0))return;
+    if(c.joinedSurface && c===current && c.shell.style.opacity==='1')regionalFrame(performance.now(),false,null,true);
     const last=c.cameraReading;
     if(last && last.aspect===aspect && last.focal===focal &&
        ['eastM','northM','altitudeM','yaw','pitch'].every(k=>pose[k]===last.pose[k]))return;

@@ -19,7 +19,7 @@ precision highp float;
 in vec2 screen;out vec4 frag;
 uniform vec3 uRight,uUp,uForward,uEast,uNorth,uRadial;
 uniform float uFocal;uniform vec2 uResolution,uArc;uniform vec4 uBorder;uniform float uWallMeshReach;
-uniform float uAltitude,uReveal,uDaylight,uInteriorLight,uDirect;
+uniform float uAltitude,uReveal,uDaylight,uInteriorLight,uDirect,uJoinedSurface;
 const float R=149597870700.,S=695700000.;
 float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -54,6 +54,11 @@ void main(){
  float radius=skyRadius(),h=max(.001,uAltitude),a=h/radius,m=(1.-a)*ray.y,d=sqrt(m*m+a*(2.-a));
  float t=m<0.?h*(2.-a)/(d-m):radius*(d+m);
  vec3 q=normalize(uRadial*(1.-a)+(uEast*ray.x-uRadial*ray.y+uNorth*ray.z)*(t/radius));
+ if(uJoinedSurface>.5){
+  // Live shell behind the finite terrain, tree and grass meshes. The chart writes
+  // a pixel only where one of its surveyed physical surfaces wins depth.
+  frag=vec4(0.);return;
+ }
  vec3 actual=regionalGround(q,t)*(.025+.975*uInteriorLight);
  vec2 ground=uArc+ray.xz*min(t,100000.);
  float footprint=max(length(dFdx(ground)),length(dFdy(ground)));
@@ -416,15 +421,16 @@ export class Renderer {
     const incoming=this.lightAt?.(p);
     const {reveal,canopyDaylight,interiorDaylight}=sceneLight(state,incoming?.direct??1);
     this.light={time:incoming?.time??null,direct:incoming?.direct??1,canopyDaylight,interiorDaylight};
-    gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.DITHER);gl.depthMask(true);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);this.common(this.screen,p);
+    gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.DITHER);gl.depthMask(true);gl.clearColor(0,0,0,this.joinedSurface?0:1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);this.common(this.screen,p);
     const view=this.backdrop?.(p);this.bindBackdrop(view);
+    this.uniform(this.screen,'uJoinedSurface',1,this.joinedSurface?1:0);
     this.uniform(this.screen,'uDirect',1,incoming?.direct??1);
     const f=view??poseFrame(p);for(const [key,value] of [['uEast',f.east],['uNorth',f.north],['uRadial',f.radial]])this.uniform(this.screen,key,3,value);
     this.uniform(this.screen,'uBorder',4,this.borderView||[0,0,0,0]);this.uniform(this.screen,'uWallMeshReach',1,this.borderMap?85000:0);this.uniform(this.screen,'uResolution',2,[this.canvas.width,this.canvas.height]);this.uniform(this.screen,'uArc',2,[p.eastM,p.northM]);
     for(const [key,value] of [['uAltitude',p.altitudeM],['uReveal',reveal],['uDaylight',canopyDaylight],['uInteriorLight',interiorDaylight]])this.uniform(this.screen,key,1,value);
     gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);
     let calls=1,triangles=1;gl.enable(gl.DEPTH_TEST);this.common(this.mesh,p);
-    if(reveal>.001){
+    if(!this.joinedSurface && reveal>.001){
       const camera=toGlobal(p).map(x=>x/R),basis=cameraBasis(p),worldVector=v=>f.east.map((_,i)=>f.east[i]*v[0]-f.radial[i]*v[1]+f.north[i]*v[2]);
       for(const [key,value] of [['uRight',basis.right],['uUp',basis.up],['uForward',basis.forward]])this.uniform(this.mesh,key,3,worldVector(value));
       this.uniform(this.mesh,'uCamera',3,camera);this.uniform(this.mesh,'uScale',1,1);this.uniform(this.mesh,'uOffsetY',1,0);this.uniform(this.mesh,'uGround',1,0);this.uniform(this.mesh,'uReveal',1,1);this.uniform(this.mesh,'uDaylight',1,interiorDaylight);
@@ -432,7 +438,7 @@ export class Renderer {
       this.beltMesh.draw();gl.depthMask(true);gl.disable(gl.BLEND);calls++;triangles+=this.beltMesh.count/3;this.common(this.mesh,p);
     }
     this.uniform(this.mesh,'uCamera',3,[p.eastM,p.altitudeM,p.northM]);this.uniform(this.mesh,'uDaylight',1,interiorDaylight);this.uniform(this.mesh,'uAlpha',1,1);this.uniform(this.mesh,'uScale',1,1);this.uniform(this.mesh,'uOffsetY',1,0);this.uniform(this.mesh,'uNormalized',1,0);this.uniform(this.mesh,'uReveal',1,reveal);
-    const terrainAlpha=1-smooth((clearance(p)-6000)/16000);
+    const terrainAlpha=this.joinedSurface?1:1-smooth((clearance(p)-6000)/16000);
     if(terrainAlpha>.001){
       const program=this.terrainProgram;this.common(program,p);this.uniform(program,'uCamera',3,[0,p.altitudeM,0]);this.uniform(program,'uTerrainPhase',4,terrainPhases(p.eastM,p.northM));this.uniform(program,'uLandscapePhase',4,landscapePhases(p.eastM,p.northM));this.uniform(program,'uHomeOffset',2,[p.eastM,p.northM]);
       this.uniform(program,'uSiteOffset',2,[p.eastM,p.northM]);this.uniform(program,'uTexturePhase',3,[p.eastM*1.7,p.northM*1.3,p.eastM*7+p.northM*3].map(x=>x%(Math.PI*2)));
@@ -450,7 +456,7 @@ export class Renderer {
         near2:this.near2??.10,ground:this.stationDatum,light:interiorDaylight,clock:state.windTime});
     }
     if(p.altitudeM<40000&&Math.hypot(p.eastM,p.northM)<50000){this.common(this.mesh,p);this.uniform(this.mesh,'uGround',1,0);this.landmarkMesh.draw();calls++;triangles+=this.landmarkMesh.count/3;}
-    if(reveal>.001&&p.altitudeM<state.blindHeightM*8&&Math.hypot(p.eastM,p.northM)<state.blindHeightM*10){
+    if(!this.joinedSurface && reveal>.001&&p.altitudeM<state.blindHeightM*8&&Math.hypot(p.eastM,p.northM)<state.blindHeightM*10){
       this.common(this.mesh,p);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);this.uniform(this.mesh,'uGround',1,0);this.uniform(this.mesh,'uAlpha',1,reveal);this.uniform(this.mesh,'uScale',1,state.blindHeightM);this.uniform(this.mesh,'uOffsetY',1,GROUND_DATUM);this.latticeMesh.draw();calls++;triangles+=this.latticeMesh.count/3;gl.disable(gl.BLEND);
     }
     let descriptorBytes=0,grassboxInstances=0,grassboxBlades=0;

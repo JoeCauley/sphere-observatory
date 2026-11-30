@@ -9,6 +9,7 @@ import {Renderer} from './renderer.js';
 import {GrassStage} from './grass-stage.js';
 import {startLevelCruise,stepLevelCruise,stopLevelCruise,LEVEL_MIN_ALTITUDE_M,TERRAIN_UPPER_BOUND_M} from './level-cruise.js';
 import {createVeil,veilAt} from '../../kit/veil.js';
+import {advanceApproach,limitApproach} from '../../kit/approach-motion.mjs';
 import {ascentShape,arrivalShape,advance,heightAt} from '../../kit/flight.js';
 // 1.3.0: this pack implements the Sphere biome contract (sphere-biome/1) so the Observatory can
 // fly into and out of it without a cut. 1.0.0 is unchanged beside it (1.1.0 and 1.2.0 are the
@@ -18,7 +19,7 @@ import {ascentShape,arrivalShape,advance,heightAt} from '../../kit/flight.js';
 // kit veil is laid over the same band. No haze layers are declared.
 export function mountPack(host){
 const $=id=>document.getElementById(id),canvas=$('world');
-const lease=host.trackContext(canvas.getContext('webgl2',{alpha:false,antialias:true,stencil:!!window.frameElement?.dataset.worldKey,powerPreference:'high-performance',preserveDrawingBuffer:true}));
+const lease=host.trackContext(canvas.getContext('webgl2',{alpha:!!window.frameElement?.dataset.worldKey,antialias:true,stencil:!!window.frameElement?.dataset.worldKey,powerPreference:'high-performance',preserveDrawingBuffer:true}));
 let state=initialState(),bookmark=structuredClone(state),route=null,routeTime=0,direction=1,paused=false,stage='Meadow ready · walk freely';
 const keys=new Set(),tappedKeys=new Set(),residency=new GrassStage({ground:terrain}),metrics=[],events=[],trace=[],demands=[];
 const measurements=[];
@@ -33,7 +34,7 @@ function persist(){if(surfaceEntry?.active===false)return;host.storage.write({st
 host.storage.useValidator(s=>JSON.parse(saveState(parseState(JSON.stringify(s)))));
 try{const saved=host.storage.read();if(saved){state=parseState(JSON.stringify(saved.state));bookmark=parseState(JSON.stringify(saved.bookmark));stage='Saved meadow restored';}}catch(e){status('Save rejected: '+e.message);}
 const stageHost=window.frameElement?.dataset.worldKey ? parent.SphereStageFrame : null;
-flightMotion.resolveSpeed=stageHost?.movementSpeed;
+flightMotion.resolveSpeed=stageHost?.movementSpeed;flightMotion.limitApproach=stageHost?limitApproach:null;
 function publishWind(){
   stageHost?.setMeadowWind?.({time:state.windTime,playing:state.windPlaying});
 }
@@ -93,22 +94,22 @@ if(surfaceEntry?.geographic){
   state.pose.altitudeM=state.pose.mode==='walk'?floor:Math.max(floor,state.pose.altitudeM);
   state.skimEnabled=false;
 }
-let renderer;try{renderer=new Renderer(canvas,stageHost?{horizontalFov:surfaceEntry?.horizontalFov,atlasShader:parent.SphereBiomeSurface.glsl(parent.SphereAtlas),backdrop:p=>stageHost.surfaceBackdrop(window,p)}:{});if(stageHost)renderer.lightAt=p=>stageHost.surfaceLight(window,{...p,altitudeM:p.altitudeM-GROUND_DATUM});}catch(e){$('error').hidden=false;$('error').textContent='The meadow could not start.\n'+e.message;throw e;}
+let renderer;try{renderer=new Renderer(canvas,stageHost?{horizontalFov:surfaceEntry?.horizontalFov,atlasShader:parent.SphereBiomeSurface.glsl(parent.SphereAtlas),backdrop:p=>stageHost.surfaceBackdrop(window,p)}:{});renderer.joinedSurface=!!stageHost; if(stageHost)renderer.lightAt=p=>stageHost.surfaceLight(window,{...p,altitudeM:p.altitudeM-GROUND_DATUM});}catch(e){$('error').hidden=false;$('error').textContent='The meadow could not start.\n'+e.message;throw e;}
 function resize(){const dpr=window.frameElement?.dataset.worldKey && parent.SphereFieldCamera?.need(canvas) ? devicePixelRatio : Math.min(1,devicePixelRatio||1);canvas.width=Math.round(innerWidth*dpr);canvas.height=Math.round(innerHeight*dpr);}
 resize();host.listen(window,'resize',resize);syncUI();
 // Contract state. A script moves the eye; `keep` is the place last stood in, which is what gets saved
 // while a script runs and afterwards until the controls are taken. Script heights are measured from
 // `zeroM`, a level at or below the meadow datum and below the eye at both ends, so they are never zero.
-const blindOf=s=>s.concealment?{baseM:s.blindHeightM*.9,topM:s.blindHeightM*1.1,edgeM:s.blindHeightM*.09}:null;
+const blindOf=s=>!stageHost && s.concealment?{baseM:s.blindHeightM*.9,topM:s.blindHeightM*1.1,edgeM:s.blindHeightM*.09}:null;
 const BLIND=blindOf({concealment:true,blindHeightM:100000}),above=p=>p.altitudeM-GROUND_DATUM,place=s=>({pose:{...s.pose},skimEnabled:s.skimEnabled});
 let script=null,held=null,drawn=0,resolveReady,rejectReady,resolveArrived;const ready=new Promise((r,j)=>{resolveReady=r;rejectReady=j;}),arrived=new Promise(r=>resolveArrived=r),veil=createVeil(document,BLIND,'meadow-mist');
 const kept=()=>{const k=script?.keep??held;return k?{...state,pose:{...k.pose},skimEnabled:k.skimEnabled}:state;};
 function drawVeil(t){const b=blindOf(state);if(b)Object.assign(BLIND,b);return veil.draw(b?above(state.pose):0,t,renderer.light?.direct??1);}
 // False while an arrival holds the controls. Otherwise the saved place follows the eye again, and a lift-off is handed back.
 function takeOver(){if(script&&!script.interruptible)return false;held=null;if(script){const done=script.done;script=null;stage='Your meadow · explore freely';done('taken-over');}return true;}
-function stepScript(dt){const sc=script;if(sc.held)return;const {pos:e,alt:ea,done:over}=advance(sc,dt),p=state.pose;
+function stepScript(dt){const sc=script;if(sc.held)return;const {pos:e,alt:ea,done:over}=sc.braking?advanceApproach(sc,dt):advance(sc,dt),p=state.pose;
   for(const k of ['eastM','northM','yaw','pitch'])p[k]=sc.from[k]+(sc.to[k]-sc.from[k])*e;
-  p.altitudeM=Math.max(terrain(p.eastM,p.northM)+EYE,sc.zeroM+heightAt(sc.from.altitudeM-sc.zeroM,sc.to.altitudeM-sc.zeroM,ea));p.mode='flight';
+  p.altitudeM=Math.max(terrain(p.eastM,p.northM)+EYE,sc.braking?sc.from.altitudeM+(sc.to.altitudeM-sc.from.altitudeM)*ea:sc.zeroM+heightAt(sc.from.altitudeM-sc.zeroM,sc.to.altitudeM-sc.zeroM,ea));p.mode='flight';
   if(over){script=null;held=sc.keep;stage='Aloft · your place below is kept';sc.done(sc.result);}}
 const entryURL=new URL(location.href),arrival=entryURL.searchParams.get('arrival');
 if(arrival==='air'){   // from the air: optionally from the middle of its own blind, optionally held until begin()
@@ -119,7 +120,7 @@ if(arrival==='air'){   // from the air: optionally from the middle of its own bl
   if(toH<fromH*.98){
     const from={...to,eastM:to.eastM-Math.sin(to.yaw)*1500,northM:to.northM+Math.cos(to.yaw)*1500,altitudeM:zeroM+fromH,pitch:-1.5,yaw:to.yaw-1.6};
     state.pose={...from};state.skimEnabled=false;stage='Arriving from the air';
-    script={from,to,keep,zeroM,t:0,seconds:15,done:r=>{stage='Above your meadow';status('Arrived above your meadow · Q descends · F lands near the grass');resolveArrived(r);},result:'arrived',interruptible:false,shape:viaBlind?arrivalShape(fromH,toH,blind):null,held:q.get('hold')==='1'};
+    script={from,to,keep,zeroM,t:0,seconds:15,done:r=>{stage='Above your meadow';status('Arrived above your meadow · Q descends · F lands near the grass');resolveArrived(r);},result:'arrived',braking:!!stageHost,interruptible:!!stageHost,shape:viaBlind?arrivalShape(fromH,toH,blind):null,held:q.get('hold')==='1'};
   }else resolveArrived('arrived');
 }else resolveArrived('ground');
 if(arrival){for(const key of ['arrival','hold','fromM'])entryURL.searchParams.delete(key);history.replaceState(null,'',entryURL.href);}

@@ -101,7 +101,9 @@ export function move(state,keys,dt,motion=null){
   const cp=walking||skimming?1:Math.cos(p.pitch),sp=walking||skimming?0:Math.sin(p.pitch);
   let vx=dx*Math.cos(p.yaw)-dz*Math.sin(p.yaw)*cp,vz=dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw)*cp,vy=dy-dz*sp;
   const length=Math.hypot(vx,vz,vy)||1;vx/=length;vz/=length;vy/=length;
-  const applied=(dx||dz||dy)?(motion?.resolveSpeed?.(speed,dt,walking?null:{boost})??speed):speed;
+  let applied=(dx||dz||dy)?(motion?.resolveSpeed?.(speed,dt,walking?null:{boost})??speed):speed;
+  if(motion?.limitApproach && !walking && !skimming && (dx||dz||dy))applied=motion.limitApproach(p,[vx,vy,vz],applied,dt,motion,terrain);
+  else if(motion)motion.commandMps=0;
   const x=vx*applied*dt,z=vz*applied*dt,y=vy*applied*dt;
   const steps=walking?Math.max(1,Math.ceil(Math.hypot(x,z)/.2)):clearance(p)<140?Math.min(4096,Math.max(1,Math.ceil(Math.hypot(x,z)))):1;
   let colliding=false,landed=false;
