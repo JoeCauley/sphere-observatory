@@ -103,7 +103,7 @@ export function makeMeadowDoor(gl,resolve,invalidate,readWind){
 
       try{
         controller??=createBridgeBiome(gl,{createProvider:acquireProvider});
-        const drawn=controller.draw({camera,aperture:door,projection,near,exterior,retain,direct,windTime:readWind,sharedExteriorDepth:!roof,
+        const drawn=controller.draw({camera,framebuffer:camera.framebuffer??null,aperture:door,projection,near,exterior,retain,direct,windTime:readWind,sharedExteriorDepth:!roof,
           scene:()=>({...descriptor.sceneFor(eye,yaw,pitch),direct})});
         live=drawn && near;
         return drawn;

@@ -658,12 +658,15 @@
       const axes=geography.stationBasis(s,d,p,SphereWorld);
       const direct=s.routeShades?SphereCollection.visibility(scale(q,s.radius-Math.max(.0001,altitude)),s,64):1;
       const focal=w/h/Math.tan(s.fov*Math.PI/360);
+      // Above the station the geographic shell supplies the land and sky.
+      // Only surveyed opaque steel and finite projected light enter this layer.
+      const surveySolids=p.altitudeM>=v.station.roofM+geography.roofSlabM;
       v.view.draw(v.station,[p.eastM-v.station.address.chainageM,p.altitudeM,p.northM+v.station.widthM/2],p.yaw,p.pitch,time,false,direct,
-        {...axes,focal,groundWeight,airWeight,width:size.width,height:size.height});
+        {...axes,focal,groundWeight,airWeight,surveySolids,width:size.width,height:size.height});
       window.SphereFieldCamera?.submit(v.canvas);
       // Upper bound for the vertical component of any normalized view ray. Only a fully opaque view can skip Main.
       const aspect=w/h,top=axes.forward[1]+(Math.abs(axes.up[1])+aspect*Math.abs(axes.right[1]))/focal;
-      v.opaque=groundWeight===1 && (airWeight===1 || top<=-.32*Math.hypot(1,1/focal,aspect/focal));
+      v.opaque=!surveySolids && groundWeight===1 && (airWeight===1 || top<=-.32*Math.hypot(1,1/focal,aspect/focal));
       v.stamp=now;v.pose=key;
     }
     if(v.opaque && weight>=1 && mainFlight && !current)
@@ -726,9 +729,9 @@
     // These habitats paint this very renderer with their actual lens and terrain.
     // A second regional draw would replace its buffers with a different camera.
     if(api?.nativeView){c.frame.style.opacity='1';return true;}
-    if(c.joinedSurface && c.shell.style.opacity==='0' && !warm && !revealing)return false;
+    const joined=c.joinedSurface===true || api?.usesGeographicBackdrop?.()===true;
+    if(joined && c.shell.style.opacity==='0' && !warm && !revealing)return false;
     const lowVacuum=!warm && p && c.packId==='border-transport' && p.altitudeM<c.regional.nearM && api.environment?.()?.air==='vacuum';
-    const joined=c.joinedSurface===true;
     if(!p || (!joined && !warm && p.mode!=='flight' && !lowVacuum)){c.frame.style.opacity='1';hideSurvey();return false;}
     const item=library().entry(c.id);if(!item)return false;
     const recipe=c.regional;
@@ -774,7 +777,8 @@
       pose.atmosphere*=1-vacuum;pose.cavityHaze*=1-vacuum;
       if(vacuum===1)pose.clouds=false;
     }
-    if(lowVacuum || !projectSurvey(now,pose)){
+    if(joined && item.transport)hideSurvey();
+    if((joined && item.transport) || lowVacuum || !projectSurvey(now,pose)){
       app.renderer.draw(pose,size.width,size.height,{adaptiveScale:size.adaptiveScale});
     }
     if(!warm && weight===0)window.SphereCameraLocator.present(c.shell,pose);

@@ -1062,12 +1062,12 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
       gl.viewport(0,0,w,h);gl.disable(gl.BLEND);gl.depthMask(true);
       const co=Math.cos(yaw),si=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
       const right=camera?.right??[hand*co,0,-hand*si],up=camera?.up??[-si*sp,cp,-co*sp],forward=camera?.forward??[si*cp,sp,co*cp];
-      const doorCamera=(door||habitat) && !idPass ? {eye,right,up,forward,focal:[focal*h/w,focal],width:w,height:h} : null;
+      const doorCamera=(door||habitat) && !idPass && !camera?.surveySolids ? {eye,right,up,forward,focal:[focal*h/w,focal],width:w,height:h,framebuffer:camera?.framebuffer??null} : null;
       const exterior=doorCamera && door?.exterior(eye);
       const roof=!shared && doorCamera ? door?.roofWeight?.(s,eye)??0 : 0;
       let nativeDepth=false;
       if(!shared){
-        gl.clearColor(0,0,0,composite||camera?.vacuum?0:1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+        gl.clearColor(0,0,0,composite||camera?.vacuum||camera?.surveySolids?0:1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
         // A direct apron visit can begin outside the jamb. Its live Meadow view
         // fills the background, so there is no reason to shade a second sky.
         nativeDepth=!!(exterior && door.draw(doorCamera,yaw,pitch,direct,true));
@@ -1076,9 +1076,9 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
         const meadowWeight=roof && door.draw(doorCamera,yaw,pitch,direct,true,true) ? roof : 0;
         roofBackdropWeight=meadowWeight;
         const maskAir=meadowWeight>0 && camera?.groundWeight!=null;
-        const liveHabitat=!nativeDepth && !idPass && !meadowWeight && habitat?.draw(s,doorCamera,yaw,pitch,direct,false);
+        const liveHabitat=doorCamera && !nativeDepth && !idPass && !meadowWeight && habitat?.draw(s,doorCamera,yaw,pitch,direct,false);
         const landscapeWeight=liveHabitat?(habitat.exteriorWeight??1):meadowWeight;
-        if(!nativeDepth && !idPass && (landscapeWeight<1 || maskAir) && (camera?.groundWeight!==0 || camera?.airWeight>0)){
+        if(!camera?.surveySolids && !nativeDepth && !idPass && (landscapeWeight<1 || maskAir) && (camera?.groundWeight!==0 || camera?.airWeight>0)){
           gl.disable(gl.DEPTH_TEST);gl.useProgram(sky);gl.bindVertexArray(null);
           gl.uniform2fv(skyLoc.habitat,faces);gl.uniform2f(skyLoc.lens,focal*h/w,focal);gl.uniform3fv(skyLoc.right,right);gl.uniform3fv(skyLoc.up,up);gl.uniform3fv(skyLoc.forward,forward);
           gl.uniform3fv(skyLoc.nearLand,landTints?.[0]??[.19,.33,.15]);gl.uniform3fv(skyLoc.farLand,landTints?.[1]??[.26,.29,.25]);
@@ -1217,7 +1217,7 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
           gl.drawArraysInstanced(gl.TRIANGLES,0,6,plantFaces);
         }
       }
-      if(pictures&&!idPass){
+      if(pictures&&!idPass&&!camera?.surveySolids){
         const pictureCamera={eye,right,up,forward,focal:[focal*h/w,focal],width:w,height:h,linear:camera?.linear,airRooms,
           logDepth:mainDepth?[.001,Math.log2(1+4*camera.radiusKm)]:[1,Math.log2(2000001)]};
         // A newly approached door can still be importing its live renderer.

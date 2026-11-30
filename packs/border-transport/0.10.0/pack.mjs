@@ -168,7 +168,14 @@ function ascend({toAltitudeM=24000}={}){
 function begin(){if(held){held=false;hudDirty=true;}return arrived;}
 const airRules=library?.pack(id)?.atmosphereRules,nearM=airRules?.nearM??18000,farM=airRules?.farM??24000;
 const cityAir=atmosphere('city-thin'),stationFocal=airRules?.focal??1.428148;
+const travelLens=entry?.horizontalFov??(bayRequest!==null?host?.SphereApp?.getState().fov:null);
+function joinsSurface(){
+  if(!host || !station || !pose)return false;
+  const above=pose.altitudeM>=station.roofM+roofSlabM;
+  return above || borderEnvironment(district,station,pose).air==='vacuum';
+}
 function flightFocal(){
+  if(travelLens && canvas.clientWidth && canvas.clientHeight)return (canvas.clientWidth/canvas.clientHeight)/Math.tan(travelLens*Math.PI/360);
   return script?.city?cityAir.focal+(stationFocal-cityAir.focal)*layerWeight(18,145,pose.altitudeM):stationFocal;
 }
 const nearScale=32,nearMark=Math.log1p(nearM/nearScale),farMark=nearMark+1.25;
@@ -349,7 +356,7 @@ function frame(now){
     direct=host?.SphereStageFrame?.surfaceLight(window,pose)?.direct??1;lightAt=now;
   }
   const {environment,air}=flightAir(),vacuum=!!host && environment.air==='vacuum';
-  if(vacuum || (pose.mode==='flight' && pose.altitudeM>=nearM))stage?.presentStation?.(window);
+  if(joinsSurface() || (pose.mode==='flight' && pose.altitudeM>=nearM))stage?.presentStation?.(window);
   const size=host?.SphereApp?.previewViewport(canvas.getBoundingClientRect(),now,false);
   const width=size?.width??canvas.clientWidth,height=size?.height??canvas.clientHeight;
   const nearPlant=Math.abs(pose.eastM-site.x-station.routes[0].nearDoor[0])<85 &&
@@ -364,7 +371,7 @@ function frame(now){
     // The open roof and freight well see the shell above the district horizon.
     if(vacuum)Object.assign(camera,{vacuum:true,groundWeight:1,airWeight:0});
     if(entry?.horizontalFov && height>0)camera.focal=width/height/Math.tan(entry.horizontalFov*Math.PI/360);
-    camera.air=air;
+    camera.air=air;camera.surveySolids=joinsSurface();
     view.draw(station,[pose.eastM-site.x,pose.altitudeM,pose.northM+station.widthM/2],air.pose.yaw,air.pose.pitch,time,false,direct,camera);
     stage?.presentCamera?.(window,air.pose,canvas.width/canvas.height,camera.focal??1.428148);
     host?.SphereFieldCamera?.submit(canvas);
@@ -405,9 +412,9 @@ el('class').onchange=board;el('mode').onclick=toggleMode;
 el('retry').onclick=()=>{issue='';hudDirty=true;if(view.bridgeError)view.retryBridge();if(lockedPending)void lock(lockedPending);else if(!station)start().catch(failed);};
 function dispose(){if(dead)return;save();dead=true;cancelAnimationFrame(raf);if(script)settle('taken-over');events.abort();view.dispose();}
 addEventListener('pagehide',dispose,{once:true,signal});
-window.SphereBiome={id,version,contract:'sphere-biome/1',ready,arrived,begin,ascend,save,dispose,flightFocal,pose:()=>({...pose}),air:()=>({haze:[],blind:null}),
+window.SphereBiome={id,version,contract:'sphere-biome/1',ready,arrived,begin,ascend,save,dispose,flightFocal,usesGeographicBackdrop:joinsSurface,pose:()=>({...pose}),air:()=>({haze:[],blind:null}),
   get regionalAir(){return script?.city?cityAir:null;},
-  airSample:()=>{const e=borderEnvironment(district,station,pose);const kind=e.air==='vacuum'?'vacuum':e.air==='station'?'station':library?.locations().find(l=>l.plotId===e.air)?.packId;const field=host?.SphereAir?.airField(kind,pose,time,{weather:!host?.SphereAir?.disabled});return field?host.SphereAir.sampleAir(field,[pose.eastM,pose.altitudeM,pose.northM]):null;},
+  airSample:()=>airMemory.reading??null,
   environment:()=>pose && station?borderEnvironment(district,station,pose):null,roofBackdropWeight:()=>view.roofBackdropWeight,
   frontage:(atDoor=false, reach=serviceGalleryDepthM)=>{
     const mouth=stationMouth(station,pose.eastM-site.x,pose.northM+station.widthM/2);
