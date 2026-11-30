@@ -126,7 +126,7 @@ function bounds(s){const f=frame(s),p=f.local(s.position);
  // uploaded vertices, collision and geographic addresses remain exact.
  const centre=v=>{const q=v/SIZE,n=Math.round(q);return Math.abs(q-n)<HYSTERESIS?n:Math.floor(q);};
  return {x:centre(p[0]),z:centre(p[2]),f};}
-function build(s,cx,cz,cells=FINE,centre=[cx,cz],identity=null){const f=frame(s),geometry=jobGeometry(s,cx,cz,cells,centre),geography=identity?.geography||geometry.geography,meshKey=identity?.key||cacheKey(s,{geography,cells}),mesh=new S.Mesh(f.origin,f.basis,'Connected terrain Ã‚Â· '+cx+','+cz),{loX,loZ,spanX,spanZ}=geometry,step=spanX/cells,stepZ=spanZ/cells;
+function build(s,cx,cz,cells=FINE,centre=[cx,cz],identity=null){const f=frame(s),geometry=jobGeometry(s,cx,cz,cells,centre),geography=identity?.geography||geometry.geography,meshKey=identity?.key||cacheKey(s,{geography,cells}),mesh=new S.Mesh(f.origin,f.basis,'Connected terrain · '+cx+','+cz),{loX,loZ,spanX,spanZ}=geometry,step=spanX/cells,stepZ=spanZ/cells;
  // The authored province already supplies connected land, water and gardens.
  // Its residency cells carry support ownership, never duplicate that mesh or
  // resample every river segment to generate a second invisible height field.

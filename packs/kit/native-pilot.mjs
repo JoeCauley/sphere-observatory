@@ -219,7 +219,7 @@ function tick(time){
   const nearFall=fall&&distance(fall.local)<distance(o.tree.local);
   const landmark=nearFall?fall.local:(o.tree??o.fork)?.local;
   const range=landmark?Math.hypot(pose.eastM-landmark.eastM,pose.northM-landmark.northM):0;
-  const text=held?'Holding above the survey':(pose.mode==='walk'?'On foot':'Flight')+' Â· '+(nearFall?'Fallen giant':o.tree?'Buttressed tree':'Mineral fork')+' Â· '+(range>=1000?(range/1000).toFixed(1)+' km':Math.round(range)+' m');
+  const text=held?'Holding above the survey':(pose.mode==='walk'?'On foot':'Flight')+' · '+(nearFall?'Fallen giant':o.tree?'Buttressed tree':'Mineral fork')+' · '+(range>=1000?(range/1000).toFixed(1)+' km':Math.round(range)+' m');
   if(label.textContent!==text)label.textContent=text;
   frames++;if(first){first();first=null;}
   raf=requestAnimationFrame(tick);
