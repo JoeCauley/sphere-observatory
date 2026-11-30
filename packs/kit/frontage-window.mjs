@@ -188,7 +188,12 @@ export function makeFrontageWindow(gl,link,host,border,invalidate,{authoredOnly=
       state=item?cameraState(host,item,pose):Object.assign(main,nativeFrontageTerrain(face,core,world),{playing:false,time:app.sceneSeconds});
       state.fov=2*Math.atan(1/camera.focal[0])*180/Math.PI;
     }
-    if(active?.face!==face || active.id!==id){
+    // Nearest doors change several times on approach. All doors onto the
+    // same authored district sample one exterior at the current camera.
+    // Native terrain is anchored at the individual surveyed mouth.
+    const sameSource=active?.id===id && (face.exterior?
+      active.exterior===face.exterior && active.face.side===face.side:active.face===face);
+    if(!sameSource){
       release();const request=controller=new AbortController();active={id,face,exterior:face.exterior};
       const prepare=async()=>{
         if(face.exterior){
@@ -240,7 +245,7 @@ export function makeFrontageWindow(gl,link,host,border,invalidate,{authoredOnly=
     get exteriorWeight(){return exteriorWeight;},
     get needsFrame(){return fading || (waitingForView && !app.renderer.preparingView) || !!(active && !active.exterior && !preparing && !error && (app.renderer.needsFrame || observed!==nativeStamp()));},
     get stats(){const s=card?.stats;return {draws,id:active?.id??null,provider:active?.exterior??null,pending:!!preparing,phase,error,
-      mode,aperture:s?.activeKey??null,captures:s?.captureCount??0,reuses:s?.reuseCount??0,
+      mode,exteriorWeight,aperture:s?.activeKey??null,captures:s?.captureCount??0,reuses:s?.reuseCount??0,
       cardBytes:s?.residentBytes??0,scratchBytes:textureWidth*textureHeight*4+(sourceTarget?sourceTarget.w*sourceTarget.h*6:0),
       bytes:(s?.residentBytes??0)+textureWidth*textureHeight*4+(sourceTarget?sourceTarget.w*sourceTarget.h*6:0),
       trial:trialSettings(host).mode,light:trialSettings(host).light,clipDraws,clipRect,cells:{...trialSettings(host).cells}};}
