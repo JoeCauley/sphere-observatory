@@ -64,6 +64,27 @@ vec3 fieldGround(int id,vec3 p,float footprint){vec3 col=WORLD_ALBEDO[id];float 
  if(id==5){vec2 tile=p.xz/.012;float seams=panelLine(tile,max(.0001,footprint/.012));col*=1.-seams*.65;}
  if(id==8||id==9){float veins=pow(1.-abs(noise(p*400.)*2.-1.),16.);col+=WORLD_ALBEDO[id]*veins*.5*small;}
  return col;}
+float groveCascade(vec3 relative,vec3 n,int cascade){
+ float extent=cascade==0?uShadowScale.x:uShadowScale.y,texel=2.*extent/uShadowScale.w;
+ float nl=clamp(dot(n,-uShadowRay),0.,1.);
+ vec3 p=relative-uShadowCentre[cascade]+n*texel*(.22+.60*(1.-nl));
+ vec2 uv=vec2(dot(p,uShadowRight),dot(p,uShadowUp))/(2.*extent)+.5;
+ float receiver=dot(p,uShadowRay)/(2.*uShadowScale.z)+.5-texel*.12/(2.*uShadowScale.z);
+ vec2 px=uv*uShadowScale.w-.5,origin=(floor(px)+.5)/uShadowScale.w,offset=vec2(1./uShadowScale.w,0.);
+ vec2 f=fract(px);f=f*f*(3.-2.*f);
+ vec4 lit=step(vec4(receiver),vec4(shadowFetch(origin,cascade),shadowFetch(origin+offset,cascade),shadowFetch(origin+offset.yx,cascade),shadowFetch(origin+offset.xx,cascade)));
+ return mix(mix(lit.x,lit.y,f.x),mix(lit.z,lit.w,f.x),f.y);
+}
+float groveShadow(vec3 relative,vec3 n){
+ if(uLocalShadowQuality==0)return 1.;
+ if(uShadowScale.x>=.12)return structureShadow(relative,n);
+ vec3 p=relative-uShadowCentre[0],q=relative-uShadowCentre[1];
+ float a=max(abs(dot(p,uShadowRight)),abs(dot(p,uShadowUp)))/uShadowScale.x,b=max(abs(dot(q,uShadowRight)),abs(dot(q,uShadowUp)))/uShadowScale.y;
+ if(b>=1.)return 1.;
+ float shade=a<1.?groveCascade(relative,n,0):1.;
+ if(a>.86)shade=mix(shade,groveCascade(relative,n,1),smoothstep(.86,1.,a));
+ return mix(shade,1.,smoothstep(.88,1.,b));
+}
 // Local metres retain bark and fallen-leaf scale on an AU-sized shell after a rebase.
 vec3 jungleFinish(vec3 albedo,vec3 delta,float material,float footprint){
  vec3 m=uAnchor[9]+delta*1000.;
@@ -180,7 +201,7 @@ void main(){float distanceKm=length(vRelative);if(uDetailFeature>0.){float cover
    col=mix(vec3(.024,.074,.061),bed,.19+.74*shallows);groveFresnel=pow(1.-clamp(dot(n,-normalize(vRelative)),0.,1.),3.);
  }else if(vMaterial==-23.)col*=.68+.34*tnoise(vLocal*8300.);
  else if(vMaterial==-24.&&mod(uGroveTime,3.2)>=.92+sqrt(2.*vEmission/9.81))discard;
- vec3 light=-q;float cosine=max(0.,dot(n,light)),shadow=structureShadow(vRelative,n);vec3 view=-normalize(vRelative),halfway=normalize(light+view);float spec=pow(max(0.,dot(n,halfway)),32.)*.018;if(uPackEnabled==1&&(vMaterial== -5.||(vMaterial>=0.&&vMaterial<10.)))spec=0.;
+ vec3 light=-q;float cosine=max(0.,dot(n,light)),shadow=groveShadow(vRelative,n);vec3 view=-normalize(vRelative),halfway=normalize(light+view);float spec=pow(max(0.,dot(n,halfway)),32.)*.018;if(uPackEnabled==1&&(vMaterial== -5.||(vMaterial>=0.&&vMaterial<10.)))spec=0.;
  if(vMaterial== -8.){float rim=pow(1.-max(0.,dot(n,view)),3.);spec=pow(max(0.,dot(n,halfway)),60.)*.65+rim*.055;}
  vec3 radiance=col*(uSiteFill*(.45+.55*max(0.,dot(n,-uN)))+uSiteLight*uLuminosity/max(.01,dot(camera()+vRelative/uRadius,camera()+vRelative/uRadius))*cosine*shadow)+vec3(spec*uSiteLight*shadow)+col*(vMaterial<=-18.?0.:vEmission);
  // Direct light transmits through a crown and reflects from foliage onto its trunk.

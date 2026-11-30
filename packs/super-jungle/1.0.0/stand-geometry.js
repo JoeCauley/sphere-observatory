@@ -79,8 +79,9 @@ function emit(mesh,frame,state,stand,bounds,walking,height,props){
   }
   function tree(t,native=false){
     if(!owns(local(t.q)))return;
+    if(native){props.push(t.id);return;} // The addressed fork and its open rosettes own both distance bands.
     const at=geometry(t.q),r=t.radiusM,h=t.heightM,phase=t.phase;
-    if(!native){
+    {
       tube(at(0,-.12,0),at(.42,h*.77,.8),h*.031,h*.011,bark,walking?6:4);
       if(walking)for(let k=0;k<3;k++){const a=phase+k*tau/3;
         mesh.tri(at(0,h*.19,0),at(Math.cos(a)*r*.32,-.06,Math.sin(a)*r*.32),at(Math.cos(a+.7)*r*.10,0,Math.sin(a+.7)*r*.10),bark,-16);}
@@ -88,11 +89,9 @@ function emit(mesh,frame,state,stand,bounds,walking,height,props){
     for(let k=0;k<3;k++){
       const a=phase+k*2.4,spread=k===2?.16:.60+.14*k;
       const x=Math.cos(a)*r*spread,z=Math.sin(a)*r*spread,y=h*(.6+.15*k);
-      if(walking&&!native)tube(at(.2,y-h*.15,.4),at(x,y,z),.53,.21,bark,4);
+      if(walking)tube(at(.2,y-h*.15,.4),at(x,y,z),.53,.21,bark,4);
       const green=t.tint??.44;
-      const solid=mesh.triangles.length;
       crown(at,x,y,z,r*(.68+.08*k),a,[.056+.026*green+.009*k,.155+.067*green+.022*k,.063+.025*green]);
-      if(native && walking)mesh.triangles.length=solid;
     }
     props.push(t.id);
   }
