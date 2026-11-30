@@ -11,10 +11,11 @@ const r={samples:[]},write=()=>fs.writeFileSync(path.join(dir,'occurrences.json'
   const p=await b.newPage({viewport:{width:1152,height:720}});p.setDefaultTimeout(240000);
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.goto(h.origin+'/?border=beyond',{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>document.querySelector('#stageFrame iframe')?.surfaceEntry?.active);
-  await p.getByRole('tab',{name:'Explore'}).click();await p.evaluate(()=>{document.getElementById('atlasPlaces').open=true;
+  const enableAtlas=async()=>{await p.getByRole('tab',{name:'Explore'}).click();await p.evaluate(()=>{document.getElementById('atlasPlaces').open=true;
    window.groveState=()=>{const f=document.querySelector('#stageFrame iframe'),a=f?.contentWindow.SphereBiome,l=SphereBiomeLibrary,p=a?.pose?.(),i=l.entry(f?.dataset.locationId);
     return {id:f?.dataset.locationId,name:i?.name,api:a?.id,active:!!a?.inspect?.().frames&&f?.surfaceEntry?.active!==false,held:a?.inspect?.().held,scripted:a?.inspect?.().scripted,pose:p,info:a?.inspect?.(),occurrence:i?.occurrence?.id,tree:i?.occurrence?.tree?.id,
       bytes:SphereGround.info.bytes,frameCount:document.querySelectorAll('#stageFrame iframe').length,atlas:document.getElementById('atlasPlaceStatus').textContent};};});
+  };await enableAtlas();
   const get=()=>p.evaluate(()=>groveState()),canvas=()=>p.frameLocator('#stageFrame iframe').locator('canvas').first();
   const primary='super-jungle',second='super-jungle-reference',violet='violet-labyrinth';
   const row=name=>p.locator('#biomeLibraryList article').filter({has:p.getByRole('heading',{name})});
@@ -80,6 +81,10 @@ const r={samples:[]},write=()=>fs.writeFileSync(path.join(dir,'occurrences.json'
   assert(Math.abs((await get()).pose.altitudeM-marked.altitudeM)<.06);
   const keys=await p.evaluate(()=>{const l=SphereBiomeLibrary,storage=l.saveStorage();document.querySelector('#stageFrame iframe').contentWindow.SphereBiome.save();
    return ['super-jungle','super-jungle-reference'].map(id=>{const key=l.sceneInfo(id).saveKey;return {key,stored:JSON.parse(storage.getItem(key))?.occurrence};});});
+  await p.reload({waitUntil:'domcontentloaded'});
+  await p.waitForFunction(()=>window.SphereBiomeLibrary?.entry('super-jungle-reference')?.name.includes('Reference Grove'));
+  await enableAtlas();
+  assert(await row(/Reference Grove/).getByRole('button',{name:'Visit',exact:true}).isVisible());
   assert.notEqual(keys[0].key,keys[1].key);assert.deepEqual(keys.map(k=>k.stored),l.map(i=>i.occurrence.id));r.saved=keys;
   await markVisit('Plain wall beyond Bay +1','border-transport');await snap('legacy-plain-wall');
   await row(/Reference Grove/).getByRole('button',{name:'Remove',exact:true}).click();await p.waitForFunction(()=>!SphereBiomeLibrary.entry('super-jungle-reference'));
