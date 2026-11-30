@@ -168,7 +168,7 @@ function ascend({toAltitudeM=24000}={}){
 function begin(){if(held){held=false;hudDirty=true;}return arrived;}
 const airRules=library?.pack(id)?.atmosphereRules,nearM=airRules?.nearM??18000,farM=airRules?.farM??24000;
 const cityAir=atmosphere('city-thin'),stationFocal=airRules?.focal??1.428148;
-const travelLens=entry?.horizontalFov??(bayRequest!==null?host?.SphereApp?.getState().fov:null);
+const travelLens=entry?.horizontalFov??(bayRequest!==null||entry?.geographic?host?.SphereApp?.getState().fov:null);
 function joinsSurface(){
   if(!host || !station || !pose)return false;
   const above=pose.altitudeM>=station.roofM+roofSlabM;

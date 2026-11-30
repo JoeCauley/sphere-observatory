@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  const UNIT = 5, WIDTH = 64;
+  const UNIT = 5, WIDTH = 128;
   const surveyBase = document.currentScript?.src ? new URL('assets/surface-survey/',document.currentScript.src) : null;
   async function readSurveys(){
     const get=async url=>{const r=await fetch(new URL(url,surveyBase));if(!r.ok)throw Error('Surface survey '+url+' returned '+r.status);return r;};
@@ -58,11 +58,11 @@ uniform vec4 uAtlasLocalEast,uAtlasLocalNorth,uAtlasLocalGrid;
 uniform vec4 uWorksSurvey,uMeadowSurvey,uWorksDistrict,uMeadowFields,uGroveSurvey;
 vec4 surveyLevel(vec2 uv,int level,int row){
  int side=128;
- for(int i=0;i<7;i++){if(i>=level)break;row+=(side*side+63)/64;side/=2;}
+ for(int i=0;i<7;i++){if(i>=level)break;row+=(side*side+${WIDTH-1})/${WIDTH};side/=2;}
  vec2 at=uv*float(side)-.5;ivec2 base=ivec2(floor(at));vec2 f=fract(at);vec4 result=vec4(0.);
  for(int y=0;y<2;y++)for(int x=0;x<2;x++){
   ivec2 q=clamp(base+ivec2(x,y),ivec2(0),ivec2(side-1));int i=q.y*side+q.x;
-  result+=texelFetch(uInstalledBiomes,ivec2(i%64,row+i/64),0)*(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y);
+  result+=texelFetch(uInstalledBiomes,ivec2(i%${WIDTH},row+i/${WIDTH}),0)*(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y);
  }
  return result;
 }
@@ -475,13 +475,21 @@ float visibleReceiverLight(int kind,vec3 d,vec3 q,float depth,int diskIndex){
           lon=Math.atan2(M.dot(q,frame.up),M.dot(q,frame.right)),c=Math.cos(lat),r=core.radius,tau=2*Math.PI;
         const east=M.sub(M.mul(frame.up,Math.cos(lon)),M.mul(frame.right,Math.sin(lon)));
         const north=M.sub(M.mul(frame.axis,c),M.mul(M.add(M.mul(frame.right,Math.cos(lon)),M.mul(frame.up,Math.sin(lon))),Math.sin(lat)));
+        const nearest=[null,null,null,null];
         for(let i=0;i<surveys.sites.length;i++){
-          const site=surveys.sites[i],home=surveyHomes[i],u=uniforms[['uWorksSurvey','uMeadowSurvey','uWorksDistrict','uMeadowFields'][i]];
-          const p=home && project(home,lat,lon,r*1000);
-          if(p && Math.hypot(p.eastM-site.center[0],p.northM-site.center[1])<(site.spanM>2000?1200000:500000))
-            gl.uniform4f(u,(p.eastM-site.center[0])*.001,(p.northM-site.center[1])*.001,A.ROWS*3+site.row,1000/site.spanM);
-          else gl.uniform4f(u,0,0,0,0);
+          const site=surveys.sites[i],home=surveyHomes[i];
+          if(!home || (site.station && (site.world!==library.world.key || site.plot!==home.id ||
+              !border?.transport?.sites.some(s=>s.address.key===site.station))))continue;
+          const p=project(home,lat,lon,r*1000),e=p.eastM-site.center[0],n=p.northM-site.center[1];
+          const slot=site.station?1:i,gap=Math.hypot(e,n);
+          if(gap<(site.spanM>2000?1200000:500000) && (!nearest[slot] || gap<nearest[slot].gap))
+            nearest[slot]={site,e,n,gap};
         }
+        ['uWorksSurvey','uMeadowSurvey','uWorksDistrict','uMeadowFields'].forEach((name,i)=>{
+          const near=nearest[i],u=uniforms[name];
+          if(near)gl.uniform4f(u,near.e*.001,near.n*.001,A.ROWS*3+near.site.row,1000/near.site.spanM);
+          else gl.uniform4f(u,0,0,0,0);
+        });
         let found=null;
         for(const g of groves){
           const o=g.item.occurrence,offset=project(o,lat,lon,r*1000);

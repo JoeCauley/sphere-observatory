@@ -12,6 +12,10 @@ for(const [i,site] of sites.entries()){
   assert.deepEqual(survey[i].mean,data.mean);
   assert.equal(data.rgba.length,tileWidth*tileWidth*4);
 }
+const frontage=survey.filter(site=>site.station);
+assert.equal(frontage.length,2);
+assert.notDeepEqual(frontage[0].center,frontage[1].center);
+assert(frontage.every(site=>site.roots>0 && site.world==='sphere-ed6a59ab491a9a08'));
 const mill=worksSurface(...at(.55,1.43));
 assert.equal(mill.owner,transfer.destination);
 assert(mill.height>50,'The forming stand contributes its actual envelope');

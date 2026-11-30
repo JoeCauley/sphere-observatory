@@ -5,6 +5,9 @@ import {createFacility, selection} from './packs/infinite-industry/1.4.1/facilit
 import {terrain} from './packs/infinite-meadow/1.3.0/landscape.js';
 import {surfaceNoise} from './packs/infinite-meadow/1.3.0/meadow-surface.js';
 import {origin as mill} from './packs/infinite-industry/1.4.1/mill-site.js';
+import './sphere-atlas.js';
+import {districtFor} from './packs/border-transport/0.10.0/survey.mjs';
+import {meadowStations,surveyVerge} from './geographic-flight.js';
 
 const works = createFacility(selection());
 const paving = [.35,.35,.308];
@@ -77,6 +80,32 @@ function districtSurface(e,n){
 export const sites=[{id:'infinite-industry',center:mill,sample:worksSurface},{id:'infinite-meadow',center:[0,0],sample:meadowSurface},
   {id:'works-district',pack:'infinite-industry',center:mill,spanM:65536,sample:districtSurface},
   {id:'meadow-fields',pack:'infinite-meadow',center:[0,0],spanM:65536,sample:meadowSurface}];
+// The close Meadow frontage tiles use the very roots, heights and planting
+// beds drawn outside each commissioned doorway. Their chart is independent
+// of the mill and of the distant Meadow arrival at the centre of the plot.
+const fieldWorld='sphere-ed6a59ab491a9a08',fieldPlot='r10c0',radiusM=149597870700;
+const district=districtFor(fieldWorld,fieldPlot,'r10c1',radiusM);
+for(const row of meadowStations(district,globalThis.SphereAtlas.byId(fieldPlot))){
+  if(![0,1].includes(row.site.bay))continue;
+  const verge=surveyVerge(row,district,{plotId:fieldPlot},
+    ll=>globalThis.SphereAtlas.plotAt(ll.latitude,ll.longitude)?.id===fieldPlot);
+  if(!verge?.home)throw Error('The Meadow frontage has no surveyed roots');
+  const center=[verge.home.eastM,verge.home.northM];
+  const sample=(e,n)=>{
+    const ground=meadowSurface(e,n);
+    for(const tree of verge.trees){
+      if(Math.hypot(e-tree.eastM,n-tree.northM)>tree.heightM*.28)continue;
+      return {...ground,color:[.053,.115,.030],height:ground.height+tree.heightM};
+    }
+    for(const bed of verge.beds){
+      if(Math.hypot(e-bed.eastM,n-bed.northM)>bed.spread*.6)continue;
+      return {...ground,color:ground.color.map((v,i)=>v*.88+[.24,.19,.085][i]*.12)};
+    }
+    return ground;
+  };
+  sites.push({id:'bay-'+row.site.bay+'-meadow',pack:'infinite-meadow',spanM:768,center,sample,
+    world:fieldWorld,plot:fieldPlot,station:row.site.address.key,roots:verge.trees.length});
+}
 // Four sub-samples retain the area of unresolved roof strips. RGB is linear albedo.
 // The alpha channel records the highest sampled surface above the local datum.
 export function bakeSite(site) {

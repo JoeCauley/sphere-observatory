@@ -15,3 +15,5 @@ Start the Observatory in a checkout with Node.js 20 or later. Run `npm start` an
 Walk with **WASD** and turn with the arrow keys or a mouse drag. Fly from a station deck with **Space + E**. In flight, **E** climbs and **Q** descends. Use **Explore → Atlas places → Mark this place** to save the current position and floor. For a return visit the expedition also supplies a service and an upper landing at each station.
 
 For a clear-air diagnostic, append `&weather=off&projection=off` to the expedition address. The **Display** control selects native resolution or **FSR 1 Quality**. At 3840 × 2160 the Quality mode renders at 2560 × 1440 before enlargement and sharpening.
+
+See the in-motion approach, station dimensions and field measurements. [Field observations](flight-field.md)

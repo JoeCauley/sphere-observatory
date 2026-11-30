@@ -42,7 +42,7 @@ const {session, executable} = require('./support/biome-browser.cjs');
       }, {altitudeM, frontage, yaw, pitch});
       assert(Math.abs(optics.height - altitudeM) < .1);
       assert.equal(optics.backdrop, true);
-      assert(Math.abs(optics.fov - 75) < .05, 'The projector must keep the flight lens');
+      assert(Math.abs(optics.fov - 75) < .05, 'The projector must keep the flight lens; measured '+optics.fov);
       assert.equal(optics.mainError, 0);
       assert.equal(optics.packError, 0);
       const image = await page.screenshot({type: 'png'});
