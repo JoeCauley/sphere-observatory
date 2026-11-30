@@ -4,6 +4,7 @@
 (function(root){
 'use strict';const M=root.SphereMath,W=root.SphereWorld,S=root.SphereSites,C=root.SphereCollection,A=root.SphereWorldAddress,T=root.SphereWorldTopology,G=root.SphereGeography;
 if(typeof module!=='undefined'&&module.exports&&!root.SphereVioletForest)require('./packs/violet-labyrinth/1.0.0/forest.js');
+if(typeof module!=='undefined'&&module.exports&&!root.SphereJungleSoil)require('./packs/super-jungle/1.0.0/grove-soil.js');
 if(typeof module!=='undefined'&&module.exports&&!root.SphereCanopyGeometry)require('./packs/super-jungle/1.0.0/canopy-geometry.js');
 if(typeof module!=='undefined'&&module.exports&&!root.SphereJungleStand)require('./packs/super-jungle/1.0.0/stand-geometry.js');
 let forestAtlas=null;
@@ -107,7 +108,13 @@ function height(s,f,x,z,survey=localSurvey(s)){
  const q=M.norm(f.world([x,0,z])),curvature=(x*x+z*z)/(s.radius+Math.sqrt(Math.max(0,s.radius*s.radius-x*x-z*z)));
  const weight=survey?W.smooth(0,survey.rules.apronBlendM,
    Math.min(apronOffset(survey,q,s),plantingOffset(survey,q,s))):1;
- return curvature+(weight?weight*geographic(q,s):0);
+ const stand=localStand(s),base=curvature+(weight?weight*geographic(q,s):0);
+ if(!stand?.network)return base;
+ const at=root.SphereCanopyGeometry.projection(f,s,stand).inverse(x,z);
+ const relief=root.SphereJungleSoil.relief(stand,...at);
+ if(!relief)return base;
+ const shoulder=survey?W.smooth(2,24,plantingOffset(survey,q,s)):1;
+ return base+relief*shoulder*.001;
 }
 function owner(x,z){return [Math.floor(x/SIZE),Math.floor(z/SIZE)];}
 function bounds(s){const f=frame(s),p=f.local(s.position);
@@ -129,8 +136,28 @@ function build(s,cx,cz,cells=FINE,centre=[cx,cz],identity=null){const f=frame(s)
  if(clip?.empty){mesh.finish();mesh.bvh=S.packBVH([]);delete mesh.triangles;mesh.ground.floor=mesh.bvh;mesh.ground.props=[];mesh.chunk={x:cx,z:cz,cells,revision:2,cellId:geography.cellId,key:meshKey,renderKey:renderKey(s)};return mesh;}
  const survey=localSurvey(s);
  const points=new Map(),sample=(x,z)=>{x=Math.round(x*1e9)/1e9;z=Math.round(z*1e9)/1e9;const id=x+','+z;if(!points.has(id)){const h=height(s,f,x,z,survey),radial=(x*x+z*z)/(2*s.radius),r=Math.max(Math.abs(x-(centre[0]+.5)*SIZE),Math.abs(z-(centre[1]+.5)*SIZE)),fade=cells===COARSE?1-W.smooth(1.5*SIZE,1.5*SIZE+16,r):1;points.set(id,[x,radial+(h-radial)*fade,z]);}return points.get(id);};
- const triangle=(a,b,c)=>{const q=M.norm(f.world(M.mul(M.add(M.add(a,b),c),1/3)));if(root.SphereWatershed?.sample(q,s))return;const id=G?.query(q,{state:s,representation:'walking'}).biome??W.sample(q,s).biome;if(clip)clip.triangle(a,b,c,id);else mesh.tri(a,b,c,[1,1,1],id);};
- for(let j=0;j<cells;j++)for(let i=0;i<cells;i++){const x=loX+i*step,z=loZ+j*stepZ,a=sample(x,z),b=sample(x+step,z),c=sample(x+step,z+stepZ),d=sample(x,z+stepZ);
+ const triangle=(a,b,c)=>{const q=M.norm(f.world(M.mul(M.add(M.add(a,b),c),1/3)));if(root.SphereWatershed?.sample(q,s))return;const id=G?.query(q,{state:s,representation:'walking'}).biome??W.sample(q,s).biome;let material=id,tint=[1,1,1];
+  if(id===1&&groveChart){
+   const [x,z]=groveChart.inverse((a[0]+b[0]+c[0])/3,(a[2]+b[2]+c[2])/3),distance=root.SphereJungleSoil.corridor(grove,x,z);
+   if(distance<155&&(!survey||plantingOffset(survey,q,s)>2)){
+    const [u,v]=root.SphereJungleSoil.poolCoordinates(grove.network,x,z),wet=Math.exp(-(u*u+v*v)/95);
+    material=-19;tint=[.132-.062*wet,.093-.022*wet,.053-.012*wet];
+   }
+  }
+  if(clip)clip.triangle(a,b,c,material,tint);else mesh.tri(a,b,c,tint,material);};
+ const grove=localStand(s),groveChart=cells===FINE&&grove?.network?root.SphereCanopyGeometry.projection(f,s,grove):null;
+ const levels=new Map();
+ const subdivision=(i,j)=>{
+   const key=(i+1)+(j+1)*(cells+2);
+   if(!levels.has(key))levels.set(key,root.SphereJungleSoil.resolution(grove,...groveChart.inverse(loX+(i+.5)*step,loZ+(j+.5)*stepZ)));
+   return levels.get(key);
+ };
+ for(let j=0;j<cells;j++)for(let i=0;i<cells;i++){const x=loX+i*step,z=loZ+j*stepZ;
+  if(groveChart){
+   const n=subdivision(i,j),edges=[[i,j-1],[i+1,j],[i,j+1],[i-1,j]].map(([a,b])=>Math.max(n,subdivision(a,b)));
+   if(n>1||edges.some(k=>k>1)){root.SphereJungleSoil.refine(x,z,step,n,edges,sample,triangle);continue;}
+  }
+  const a=sample(x,z),b=sample(x+step,z),c=sample(x+step,z+stepZ),d=sample(x,z+stepZ);
   if(cells===COARSE&&(i===0||j===0||i===cells-1||j===cells-1)){
    // Coarse borders consume the same 16 m samples as their fine neighbour.
    const ring=[a,...(j===0?[sample(x+step/2,z)]:[]),b,...(i===cells-1?[sample(x+step,z+stepZ/2)]:[]),c,...(j===cells-1?[sample(x+step/2,z+stepZ)]:[]),d,...(i===0?[sample(x,z+stepZ/2)]:[])],middle=sample(x+step/2,z+stepZ/2);for(let k=0;k<ring.length;k++)triangle(middle,ring[(k+1)%ring.length],ring[k]);
@@ -392,6 +419,7 @@ function dispose(){suspend();cache.clear();bytes=0;waits=0;clock=0;cancelled=0;e
 root.SphereGround={suspend,dispose,enabled,frame,geographic,height,owner,build,neighbourhood,geometry,rimCut,ground,surfaceSupport,controller,request,pump,rebaseWalking,addressAt,geographicCell,cacheKey,renderKey,setBudget,available(s){if(!enabled(s))return false;request(s);const p=frame(s).local(s.position);return active?.id===renderKey(s)&&active.groups.some(m=>m.chunk.cells===FINE&&p[0]>=m.ground.bounds[0]&&p[0]<m.ground.bounds[2]&&p[2]>=m.ground.bounds[1]&&p[2]<m.ground.bounds[3]);},SIZE,FINE,COARSE,support(s,x,z){request(s);const ok=active?.id===renderKey(s)&&active.groups.some(m=>m.chunk.cells===FINE&&x>=m.ground.bounds[0]&&x<m.ground.bounds[2]&&z>=m.ground.bounds[1]&&z<m.ground.bounds[3]);if(!ok)waits++;return ok;},ready(s){if(rebase&&renderKey(s)===rebase.from){if(!rebaseReady)return false;rebaseWalking(s);}request(s);return active?.signature===renderKey(s)+':'+bounds(s).x+':'+bounds(s).z;},has(mesh){return [...cache.values()].some(e=>e.mesh===mesh||e.mesh.ground.rim?.wall===mesh)||pending?.hydrated===mesh||pending?.hydrated?.ground.rim?.wall===mesh;},get revision(){return revision;},get needsFrame(){return !!target;},get info(){return {chunks:active?.groups.length||0,cache:cache.size,bytes:bytes+(pending?.mesh?sizeOf(pending.mesh):0),pendingBytes:pending?.mesh?sizeOf(pending.mesh):0,budget,buildMs,queue:target?[...target.wanted].filter(k=>!cacheUsable(k,target.id)).length:0,waits,cancelled,evictions,stableIdentity:true};}};
 root.SphereGround.setForestAtlas=setForestAtlas;
 root.SphereGround.forestStand=localStand;
+root.SphereGround.canPlant=(s,f,x,z,radius)=>{const q=M.norm(f.world([x,0,z])),survey=localSurvey(s);return !C.missing(q,s)&&!M.inBreach(q,s)&&(!survey||plantingOffset(survey,q,s)>radius+2);};
 root.SphereGround.setApronSurvey=setApronSurvey;
 root.SphereGround.nearApron=nearApron;
 root.SphereGround.nearFrontage=nearFrontage;

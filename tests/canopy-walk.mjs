@@ -39,6 +39,33 @@ for(const result of cases){
  }
  for(const [x,z] of [g.entrance,g.bank,g.exit])go(x,z,'warren floor');
  assert.deepEqual(surveyForestWalk({...state,time:9},o,globalThis,district).network,g);
+ // Rebase the chart so a fine-cell boundary falls through this bough. Cast down onto
+ // each tread edge, then down from below it to resolve the bank under the same address.
+ const bank=g.bank,bankLocal=map.plane(...bank),anchor=M.norm(frame.world([bankLocal[0],0,bankLocal[1]]));
+ G.dispose();const seam={...s,terrainAnchor:anchor,siteAnchor:anchor,position:M.mul(anchor,state.radius-.003)};
+ const seamFrame=G.frame(seam),coords=SphereCanopyGeometry.projection(seamFrame,seam,stand),treadDatum=G.height(seam,seamFrame,...coords.plane(...g.datum));
+ const tiles=G.neighbourhood(seam),bearing=g.paths[1].id;
+ const surface=(x,z,from)=>{const limit=.060;let nearest=Infinity;const [a,b]=coords.plane(x,z);
+   for(const tile of tiles){const h={};const hit=S.rayBVH([a,from,b],[0,-1,0],tile.bvh,limit,h);if(h.normal)nearest=Math.min(nearest,hit);}
+   return (from-nearest)*1000;};
+ assert(tiles.filter(t=>t.ground.props.includes(bearing)).length>=2,'A crossing must emit into the cells that own its spans');
+ for(const side of [-1,1])for(const off of [-.9,.9]){
+  const x=bank[0]+side*g.axis[0]*.8+off*g.perp[0],z=bank[1]+side*g.axis[1]*.8+off*g.perp[1];
+  const top=surface(x,z,treadDatum+(g.forkH+.4)/1000);
+  assert(Math.abs(top-treadDatum*1000-g.forkH)<.13,'Clear 1.8 metre tread across the seam');
+ }
+ const floorHeight=surface(...bank,treadDatum+.001),roofStart=treadDatum+.0024;
+ assert(Math.abs(floorHeight-treadDatum*1000)<.25);
+ const floorToHead=tiles.some(tile=>{const [x,z]=coords.plane(...bank),hit={};
+   S.rayBVH([x,roofStart,z],[0,-1,0],tile.bvh,.0021,hit);return !!hit.normal;});
+ assert(!floorToHead,'The bank needs 2.4 m of unobstructed headroom');
+ // Start on the near edge, walk sideways and let gravity settle without issuing a flight command.
+ const bankPos=coords.plane(...bank);
+ seam.walkPosition=[bankPos[0],treadDatum+g.forkH*.001+S.EYE+.00009,bankPos[1]];
+ seam.position=seamFrame.world(seam.walkPosition);seam.forward=M.norm(M.add(M.mul(stand.chart.east,g.axis[0]),M.mul(stand.chart.north,g.axis[1])));
+ for(let i=0;i<30;i++)SphereLanding.step(seam,new Set(['KeyD']),.05);
+ for(let i=0;i<55;i++)SphereLanding.step(seam,new Set(),.05);
+ assert(seam.walkMode&&seam.walkPosition[1]<treadDatum+(g.forkH-2)*.001,'Stepping off the bough must lose that support');
  const supports=g.paths.map(route=>({id:route.name,grade:route.grade,length:route.length}));
  console.log('PASS',g.id,{count,maxErr,supports,bytes:G.info.bytes});G.dispose();assert.equal(G.info.bytes,0);
 }

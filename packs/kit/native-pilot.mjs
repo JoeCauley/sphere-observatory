@@ -38,7 +38,9 @@ function floor(s){
   return host.SphereGround.height(s,f,local[0],local[2])*1000;
 }
 function enterWalk(p){
-  const s=stateAt(p),position=s.position.slice(),mesh=host.SphereSites.site(s);
+  let s=stateAt(p);
+  if(item.occurrence.tree){const ground=floor(s);if(p.altitudeM<ground+1.7-.12)s=stateAt({...p,altitudeM:ground+1.72});}
+  const position=s.position.slice(),mesh=host.SphereSites.site(s);
   // The highest vertical hit can be a canopy. A walker returns to the
   // support directly beneath the saved feet, including below an overhang.
   const local=mesh.local(position),eye=host.SphereSites.EYE,step=.00045;
