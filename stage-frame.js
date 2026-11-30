@@ -1688,7 +1688,7 @@
       receiver=scale(radial,s.radius-Math.max(.0001,pose.altitudeM/1000));
     }else receiver=geography.lightReceiver(s,item,pose,SphereAtlas,SphereWorld);
     const direct=s.routeShades===false?1:SphereCollection.visibility(receiver,s,64);
-    const scale=s.luminosity*(SphereMath.AU/s.radius)**2,fill=s.shineField?SphereCollection.cavity(s).map(v=>v*4*s.shellshine):[s.shellshine,s.shellshine,s.shellshine];
+    const scale=s.luminosity*(SphereMath.AU/s.radius)**2,fill=window.SphereApp.renderer.frameFill??[s.shellshine,s.shellshine,s.shellshine];
     const light={time:s.time,direct,exposure:[...fill.map(x=>x+direct*scale),s.exposure]};
     lightSamples.set(source,{at:now,east:pose.eastM,north:pose.northM,height:pose.altitudeM,light});
     return light;

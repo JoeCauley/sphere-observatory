@@ -1,6 +1,8 @@
 // Tangent-chart metres and simulation seconds. Each bounded parcel has density
 // k (1-r²)² inside its ellipsoid. Its line integral has a closed antiderivative.
 const habitat={
+ 'dark-age-forest':[1.20,.55,.20],'ultra-desert':[.84,2.9,1.2],'winter-hell':[1.34,2.4,-.60],
+ 'ruined-shell':[.95,.83,.15],'machine-expanse':[1.09,1.7,.31],'chalk-archipelago':[1.15,2.4,-1.1],'mycelium-sea':[1.18,.43,.31],
  'infinite-industry':[1.12,3.3,-1.1], 'infinite-meadow':[1.18,2.1,.65],
  'super-jungle':[1.20,.68,.32], 'rustwater-marsh':[1.21,.9,-.4],
  'sideways-city':[1.16,1.4,.55], 'infinite-new-york':[1.17,1.1,.45],

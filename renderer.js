@@ -150,6 +150,9 @@ void main(){vec3 center=mapped(texture(source,vUV).rgb);if(edgeAA==0){fragColor=
     else if(SphereEdgeStreaming.needsFrame && !this.geometryPreparation){this.geometry??=new SphereGeometryRenderer(this.gl);SphereEdgeStreaming.pump((mesh,budget)=>this.geometry.stage(mesh,budget));}
    }
    if(!facePass&&s.projection==='panorama'&&s.layoutVersion===2&&s.collection&&s.geometryDetail&&window.SpherePanorama&&SphereSites.geometry(s).length){this.panorama??=new SpherePanorama(this.gl);this.pollTimers();const result=this.panorama.draw(this,s,width,height,{exportFrame,adaptiveScale});this.preparedViews.add(SphereAssets.pipelineKey(s,SphereAssets.plan(s,width/height)));return result;}
+   const atmosphere=window.SphereAir;
+   const physical=atmosphere && !facePass && !s.localAir && /^biome-[0-9]$/.test(s.siteId??'')?atmosphere.nativeAir(s,atmosphere.time(),!atmosphere.disabled):null;
+   if(physical)s={...s,...physical.view,localAir:physical};
    const stationState=s;
    if(window.SpherePlaces)s=SpherePlaces.renderState(s);
    if(!this.geometry&&!this.geometryPreparation&&window.SphereGeometryRenderer&&s.layoutVersion===2&&s.collection&&s.geometryDetail&&SphereSites.geometry(s).length)this.geometry=new SphereGeometryRenderer(this.gl);
@@ -224,9 +227,10 @@ void main(){vec3 center=mapped(texture(source,vUV).rgb);if(edgeAA==0){fragColor=
    this.renderInfo.borderEnvironment=null;
    this.renderInfo.walkingStation=!facePass?window.SphereStageFrame?.drawWalkingStation?.(stationState,rw,rh,linear,this.renderInfo,linear?this.lightBuffer:smooth?this.aaBuffer:null):null;
    if(stationState.localAir){
-    const {field,eye,pose}=stationState.localAir,cy=Math.cos(pose.yaw),sy=Math.sin(pose.yaw),cp=Math.cos(pose.pitch),sp=Math.sin(pose.pitch);
+    const {field,eye,pose}=stationState.localAir,cy=Math.cos(pose?.yaw??0),sy=Math.sin(pose?.yaw??0),cp=Math.cos(pose?.pitch??0),sp=Math.sin(pose?.pitch??0);
+    this.renderInfo.air={kind:field.kind,density:field.density,extinction:stationState.localAir.reading?.extinction??0,parcels:field.blobs.length};
     const fx=1/Math.tan(s.fov*Math.PI/360);
-    this.renderInfo.airParcels=window.SphereAir.drawAir(gl,field,{eye,forward:[sy*cp,sp,-cy*cp],right:[cy,0,sy],up:[-sy*sp,cp,cy*sp],
+    this.renderInfo.airParcels=window.SphereAir.drawAir(gl,field,{eye,forward:physical?.forward??[sy*cp,sp,-cy*cp],right:physical?.right??[cy,0,sy],up:physical?.up??[-sy*sp,cp,cy*sp],
       focal:[fx,fx*rw/rh],depth:[.001,Math.log2(1+4*s.radius)]});
    }
    gl.disable(gl.DEPTH_TEST);
