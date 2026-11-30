@@ -170,17 +170,17 @@ async function main() {
     });
     const closeScene = () => page.evaluate(() => SphereStageFrame.close());
     let departure;
-    async function checkRecovery(result, expected) {
+    async function checkRecovery(result, expected, retryName = industryName, origin = city, original = departure) {
       assert.equal(result.current, null);
       assert.equal(result.marker, null);
       assert.equal(result.covered, false);
       assert.match(result.status, expected);
       assert(!result.messages.some(message => /you have arrived from the air/i.test(message)));
-      const button = page.getByRole('button', { name: 'Retry ' + industryName, exact: true });
+      const button = page.getByRole('button', { name: 'Retry ' + retryName, exact: true });
       assert(await button.isVisible() && await button.isEnabled());
       assert(await page.getByRole('button', { name: 'Stay in the Sphere', exact: true }).isVisible());
-      assert.equal(await saved(city), departure, 'City departure must be byte-identical');
-      result.departureSha256 = sha(departure);
+      assert.equal(await saved(origin), original, 'The saved departure must be byte-identical');
+      result.departureSha256 = sha(original);
     }
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await wait(() => !!window.SphereBiomeLibrary?.world && !!document.querySelector('#biomeLibraryList article'));
@@ -247,8 +247,16 @@ async function main() {
     checkSuccess(crossed, city);
     record('Healthy inter-biome Fly to draws and settles', crossed);
 
-    // Delay the destination alignment once its child is mounted behind the regional view.
-    // Let it finish after recovery to prove it cannot reset the explorer's Main camera.
+    // Industry now flies Main to the receiving camera continuously. The City
+    // uses the cancellable overview alignment. Delay that real transaction.
+    await closeScene();
+    departure = await saved(city);
+    assert.deepEqual(JSON.parse(departure).bookmark, bookmark);
+    await observeStatus();
+    await visit(industryName);
+    checkSuccess(await terminal(industry, 'arrived', 'arrival'), industry);
+    await saveCurrent();
+    const industryDeparture = await saved(industry);
     await observeStatus();
     await page.evaluate(id => {
       const travel = SphereJourney.travel, original = travel.request;
@@ -260,10 +268,10 @@ async function main() {
         }
         return original.call(this, spec);
       };
-    }, industry);
-    await fly(industryName);
-    const late = await terminal(industry, 'timeout', 'travel');
-    await checkRecovery(late, /Timed out.*Main view/);
+    }, city);
+    await fly(cityName);
+    const late = await terminal(city, 'timeout', 'travel');
+    await checkRecovery(late, /Timed out.*Main view/, cityName, industry, industryDeparture);
     const unchanged = await page.evaluate(async () => {
       const core = SphereApp.getState();
       const displaced = core.position.map(n => n * 0.998);
