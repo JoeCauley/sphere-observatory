@@ -145,5 +145,6 @@ export function createRenderer(canvas) {
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,null);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,null);
     check();disposed=true;bytes=0;gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
-  return {draw,inspect,dispose,floors:scene.floors,colliders:scene.colliders};
+  return {draw,inspect,dispose,floors:scene.floors,colliders:scene.colliders,
+    get focal(){return canvas.width/canvas.height/Math.tan(fov*Math.PI/360);}};
 }

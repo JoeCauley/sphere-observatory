@@ -154,8 +154,17 @@ function altitudeAt(mark){
   if(mark<farMark)return nearM+(farM-nearM)*(mark-nearMark)/1.25;
   return farM+110000*Math.expm1(mark-farMark);
 }
-function approach(end,height){
+function approach(end,height,city){
   const above=Math.max(0,height-end.altitudeM),run=6000*above/(above+1500);
+  if(city){
+    const blend=(lo,hi)=>{const t=Math.max(0,Math.min(1,(above-lo)/(hi-lo)));return t*t*(3-2*t);};
+    // At tower height the flight is already over the protected Service
+    // street. Look across the blocks, then line up with the door for landing.
+    const overBlocks=blend(280,3200),streetTurn=blend(12,140),high=blend(700,8500);
+    const streetPitch=-.13-.35*above/(above+600);
+    return {...end,eastM:end.eastM-4200*overBlocks,northM:end.northM-6900*above/(above+1500),altitudeM:height,
+      yaw:end.yaw+1.94*streetTurn*(1-.60*high),pitch:streetTurn*streetPitch*(1-high)-1.26*high};
+  }
   return {...end,northM:end.northM-run,altitudeM:height,pitch:-Math.atan2(above,run+15)};
 }
 function updateScript(dt){
@@ -184,7 +193,7 @@ function updateScript(dt){
   turn=Math.max(0,Math.min(1,turn));turn=turn*turn*(3-2*turn);
   pose={...pose,altitudeM:h,pitch:start.pitch+(end.pitch-start.pitch)*turn};
   for(const field of ['eastM','northM','yaw'])pose[field]=start[field]+(end[field]-start[field])*k;
-  if(script.arrival)pose=approach(end,h);
+  if(script.arrival)pose=approach(end,h,script.city);
   if(t>=1)settle(script.arrival?'arrived':'revealed');
 }
 function valveFace(){
@@ -346,8 +355,11 @@ async function start(){
   if(arrival){
     const pad=boardingPose(station,group);
     const end={...pad,northM:pad.northM-7.5,mode:'flight',altitudeM:group.eye+2,pitch:0};
-    const start=approach(end,Number(qs.get('fromM'))||farM);
-    pose={...start};script={start,end,elapsed:0,arrival:true};
+    const route=stationMouth(station,pad.eastM-site.x,pad.northM+station.widthM/2).route;
+    const face=stage?.stationFrontages(district,station,route)[0];
+    const city=!!face?.exterior && library?.entry(face.instanceId)?.packId==='sideways-city';
+    const start=approach(end,Number(qs.get('fromM'))||farM,city);
+    pose={...start};script={start,end,city,elapsed:0,arrival:true};
   }else arrivalDone('arrived');
   raf=requestAnimationFrame(frame);
 }

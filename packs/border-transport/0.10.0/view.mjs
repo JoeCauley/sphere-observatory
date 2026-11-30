@@ -1035,7 +1035,8 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
         roofBackdropWeight=meadowWeight;
         const maskAir=meadowWeight>0 && camera?.groundWeight!=null;
         const liveHabitat=!nativeDepth && !idPass && !meadowWeight && habitat?.draw(s,doorCamera,yaw,pitch,direct,false);
-        if(!liveHabitat && !nativeDepth && !idPass && (meadowWeight<1 || maskAir) && (camera?.groundWeight!==0 || camera?.airWeight>0)){
+        const landscapeWeight=liveHabitat?(habitat.exteriorWeight??1):meadowWeight;
+        if(!nativeDepth && !idPass && (landscapeWeight<1 || maskAir) && (camera?.groundWeight!==0 || camera?.airWeight>0)){
           gl.disable(gl.DEPTH_TEST);gl.useProgram(sky);gl.bindVertexArray(null);
           gl.uniform2fv(skyLoc.habitat,faces);gl.uniform2f(skyLoc.lens,focal*h/w,focal);gl.uniform3fv(skyLoc.right,right);gl.uniform3fv(skyLoc.up,up);gl.uniform3fv(skyLoc.forward,forward);
           gl.uniform3fv(skyLoc.nearLand,landTints?.[0]??[.19,.33,.15]);gl.uniform3fv(skyLoc.farLand,landTints?.[1]??[.26,.29,.25]);
@@ -1048,9 +1049,9 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
           gl.uniform1f(skyLoc.regionalGround,meadowWeight?-1:camera?.groundWeight??-1);
           gl.uniform1f(skyLoc.regionalAir,camera?.airWeight??0);
           gl.uniform3fv(skyLoc.eye,eye);gl.uniform1f(skyLoc.direct,direct);
-          if(meadowWeight<1){
-            if(meadowWeight){
-              gl.enable(gl.BLEND);gl.blendColor(0,0,0,meadowWeight);
+          if(landscapeWeight<1){
+            if(landscapeWeight){
+              gl.enable(gl.BLEND);gl.blendColor(0,0,0,landscapeWeight);
               gl.blendFuncSeparate(gl.ONE_MINUS_CONSTANT_ALPHA,gl.CONSTANT_ALPHA,gl.ONE,gl.ZERO);
             }
             gl.uniform1i(skyLoc.alphaMask,0);gl.drawArrays(gl.TRIANGLES,0,3);

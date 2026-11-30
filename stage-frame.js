@@ -383,20 +383,15 @@
   }
   const flightPose = P => { const km = Math.min(altitudeOf(P), clearKm(P) * FLIGHT_PART); return { ...withHeight(P, km), radius: P.radius }; };
 
-  // Rehearsal: send Main to a view while it cannot be seen and let it prepare there,
-  // so that it has nothing left to prepare when the audience is looking.
+  // Prepare the predicted view without moving the pilot or its Atlas marker.
   async function rehearse(P, km, limitMs) {
-    const started = performance.now();
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),limitMs);
     try {
-      setFlightView(withHeight(P, km));
-      await sleep(80);
-      while (performance.now() - started < limitMs) {
-        const loading = window.SphereLoading;
-        if (!loading.active && !loading.needs(window.SphereApp.getState())) return true;
-        if (!loading.active) loading.ensureCurrent();
-        await sleep(100);
-      }
-    } catch (error) { console.warn('Stage frame: rehearsal failed', error); }
+      const state=withHeight(P,km);
+      if(window.SphereLoading.needs(state))await window.SphereApp.renderer.prepare(state,{preview:true,signal:controller.signal});
+      return true;
+    } catch (error) { if(error.name!=='AbortError')console.warn('Stage frame: rehearsal failed',error); }
+    finally{clearTimeout(timer);}
     return false;
   }
 
@@ -523,14 +518,14 @@
     const renderer=window.SphereApp.renderer;
     if(!renderer.geometry&&!renderer.geometryPreparation && renderer.gl.getExtension('KHR_parallel_shader_compile'))
       renderer.prepareGeometry().catch(error=>console.warn('Native ground preparation',error));
-    surveyPreparation=stationExterior(site.address,library().persistence==='file').then(({station,makeView,constrainExterior})=>{
+    surveyPreparation=stationExterior(site.address,library().persistence==='file').then(({station,makeView,makeFrontageWindow,constrainExterior})=>{
       if(surveyLoad!==key)return;
       // Both renderers consume the same survey. Each uploads the new station
       // on its first draw after the detailed address changes.
       if(surveyView){
         Object.assign(surveyView,{station,key,item,pose:null,stamp:-Infinity,habitats:stationHabitats(district,station)});
       }else{
-        surveyView={makeView,constrainExterior,station,key,item,habitats:stationHabitats(district,station),districtKey:district.origin.key,
+        surveyView={makeView,makeFrontageWindow,constrainExterior,station,key,item,habitats:stationHabitats(district,station),districtKey:district.origin.key,
           nearM:airOf(sceneOf(item)).nearM,stamp:-Infinity,compositeRetry:0};
       }
       window.SphereApp.draw();
@@ -547,8 +542,10 @@
         const canvas=v.canvas=document.createElement('canvas');
         canvas.setAttribute('aria-hidden','true');canvas.hidden=true;
         Object.assign(canvas.style,{position:'absolute',inset:'0',width:'100%',height:'100%',pointerEvents:'none'});
+        const invalidate=()=>{v.pose=null;window.SphereApp.draw();};
         v.view=v.makeView(canvas,{capture:false,composite:true,district,land:s=>stationLand(district,s),habitats:s=>stationHabitats(district,s),
-          pictureDestination:stationMeadowBridge,invalidatePictures:()=>{v.pose=null;window.SphereApp.draw();}});
+          createHabitat:(gl,link)=>v.makeFrontageWindow(gl,link,window,v.item,invalidate,{authoredOnly:true}),
+          pictureDestination:stationMeadowBridge,invalidatePictures:invalidate});
         view().after(canvas);
       }
       v.view.load(v.station);
@@ -592,12 +589,12 @@
     // At cruising height it can own the complete silhouette without an offset copy.
     const mainFlight=!nativeHabitat && (presentNow || !current || current.pending);
     if(range>extent*(surveyLoad?25:22)){if(surveyLoad)retireSurvey();return false;}
-    if(mainFlight && altitude>20 && range>=extent*3){hideSurvey();return false;}
     if(surveyView && surveyView.districtKey!==d.origin.key)retireSurvey();
     if(surveyView?.key===site.address.key)surveyLoad=site.address.key;
     else prepareSurvey(site,item);
     if(!surveyView)return false;
-    const weight=optics.layerWeight(extent*3,extent*16,range),v=surveyView;
+    const v=surveyView;
+    let weight=mainFlight?optics.layerWeight(extent*1.5,extent*5,range):optics.layerWeight(extent*3,extent*16,range);
     v.chartState=s;v.environment=geography.borderEnvironment(d,v.station,p);
     if(weight<=0){hideSurvey();return false;}
     const rect=view().getBoundingClientRect(),w=rect.width,h=rect.height;
@@ -628,12 +625,16 @@
     // Walking and low flight use Main's existing context. A higher flight
     // starts the independent canvas when it first needs a composited image.
     if(!prepareComposite(v,d,now))return false;
-    v.canvas.hidden=false;v.canvas.style.opacity=String(weight);
+    // A newly loaded survey can arrive halfway down the ramp on a cold GPU.
+    if(v.canvas.hidden)v.revealAt=now;
+    v.canvas.hidden=false;
+    if(mainFlight && altitude>20)weight*=1-optics.layerWeight(0,500,now-v.revealAt);
+    v.canvas.style.opacity=String(weight);
     const time=window.SphereApp.sceneSeconds;
     // This canvas has its own GL context. Main's timer cannot measure its cost.
     const size=window.SphereApp.previewViewport(rect,now,false);
     const key=[...s.position,...s.up,...s.forward,s.fov,s.routeShades,s.time,time,size.width,size.height,groundWeight].join('/');
-    if((v.pose!==key || window.SphereFieldCamera?.need(v.canvas)) && (presentNow || now-v.stamp>=32)){
+    if((v.pose!==key || v.view.habitatNeedsFrame || window.SphereFieldCamera?.need(v.canvas)) && (presentNow || now-v.stamp>=32)){
       const axes=geography.stationBasis(s,d,p,SphereWorld);
       const direct=s.routeShades?SphereCollection.visibility(scale(q,s.radius-Math.max(.0001,altitude)),s,64):1;
       const focal=w/h/Math.tan(s.fov*Math.PI/360);
@@ -1200,7 +1201,7 @@
   function stationCamera(opened,scene,core){
     const api=opened.frame.contentWindow.SphereBiome,rect=opened.frame.getBoundingClientRect();
     const p=geography.mainPose(core,library().entry(opened.id),api.pose(),SphereAtlas,SphereWorld);
-    return {...p,fov:2*Math.atan(rect.width/rect.height/scene.atmosphereRules.focal)*180/Math.PI};
+    return {...p,fov:opened.frame.surfaceEntry?.horizontalFov??2*Math.atan(rect.width/rect.height/airOf(scene).focal)*180/Math.PI};
   }
   async function glideStationCamera(start,end,valid){
     const worldKey=library().world.key;
@@ -1314,12 +1315,12 @@
         const lifting = scene.contract ? Promise.resolve(api.ascend({ toAltitudeM: blind ? (blind.baseM + blind.topM) / 2 : scene.transport?scene.atmosphereRules.farM:HANDOFF_KM * 1000, handoff: true })) : ascend(here.frame);
         if (api && blind) clouded = cloudOverAscent(api, lifting);
         const result = await lifting;
-        if (result === 'taken-over') {
+        if (result === 'taken-over' || result === 'blocked') {
           if (clouded) { await clouded; if (cloudLayer) await cloudLayer.to(0, 400, 1); }
-          const text = 'You took control. Flight to ' + target.scene.name + ' cancelled.';
+          const text = result==='blocked'?'The way outside is blocked. Walk into the open and retry.':'You took control. Flight to ' + target.scene.name + ' cancelled.';
           label(text); say(text);
-          await rehearsal; setFlightView(A); controls(false); cover(true);
-          return recordArrival(target.item.id, 'fly', here.id, { status: 'taken-over', phase: 'departure' });
+          await rehearsal; controls(false); cover(true);
+          return recordArrival(target.item.id, 'fly', here.id, { status: result, phase: 'departure' });
         }
         if (result === 'closed') return;
         if (result === 'timeout') {
@@ -1336,7 +1337,7 @@
       // Main is already moving when it comes into view. After a contract biome it starts
       // at the height the scene reached and keeps rising; otherwise the crossing has begun.
       flight.rehearsal = await rehearsal;
-      const released=scene.transport?stationCamera(here,scene,window.SphereApp.getState()):null;
+      const released=scene.transport || here.packId==='infinite-new-york'?stationCamera(here,scene,window.SphereApp.getState()):null;
       const topA = altitudeOf(A), floorA = released?altitudeOf(released):low ? floorKm(A) : topA;
       flight.departKm = Math.round(floorA);
       setFlightView(released??withHeight(A, floorA));
@@ -1420,7 +1421,7 @@
       if (result !== 'revealed') { if (clouded) { await clouded; cloud().to(0, 400, 1); } await rehearsal; setFlightView(A); controls(false); cover(true); say('You have the controls. Still in ' + scene.name + '.'); return true; }
       leaving.shell.style.pointerEvents = 'none';
       await rehearsal;
-      const released=scene.transport?stationCamera(leaving,scene,window.SphereApp.getState()):null;
+      const released=scene.transport || leaving.packId==='infinite-new-york'?stationCamera(leaving,scene,window.SphereApp.getState()):null;
       const top = altitudeOf(A), floor = released?altitudeOf(released):floorKm(A);
       setFlightView(released??withHeight(A, floor));
       const rising = released?glideStationCamera(released,A):floor < top ? sinkMain(A, floor, top, paceMs(top, floor), easeOut) : Promise.resolve();
@@ -1512,12 +1513,13 @@
     return meadowDoor;
   }
   async function stationExterior(address,fileBacked){
-    const [{stationRecord},{makeView,prepareExteriorProgram},{exteriorMoveAllowed,constrainExterior}]=await Promise.all([
+    const [{stationRecord},{makeView,prepareExteriorProgram},{exteriorMoveAllowed,constrainExterior},{makeFrontageWindow}]=await Promise.all([
       import(new URL('packs/border-transport/0.10.0/atlas.mjs',base)),
       import(new URL('packs/border-transport/0.10.0/view.mjs',base)),
-      import(new URL('packs/border-transport/0.10.0/motion.mjs',base))]);
+      import(new URL('packs/border-transport/0.10.0/motion.mjs',base)),
+      import(new URL('packs/kit/frontage-window.mjs',base))]);
     const {station}=await stationRecord(address,false,fileBacked);
-    return {station,makeView,prepareExteriorProgram,exteriorMoveAllowed,constrainExterior};
+    return {station,makeView,makeFrontageWindow,prepareExteriorProgram,exteriorMoveAllowed,constrainExterior};
   }
   function outfallAddress() {
     const lib=library(), edge=lib?.entry(outfallId)?.edge;
@@ -1547,13 +1549,17 @@
     c.cameraReading={pose:{...pose},aspect,focal};
     window.SphereCameraLocator.present(c.shell,camera);
   }
+  function visibleStage(){
+    return [current,parked].find(c=>c?.shell.isConnected && c.shell.style.opacity!=='0');
+  }
   function livePosition(state){
-    if(!current || !geography)return null;
-    const pose=current.frame.contentWindow?.SphereBiome?.pose?.(),lib=library();
-    if(!pose || !Number.isFinite(pose.altitudeM) || current.worldKey!==lib?.world?.key)return null;
-    const passage=current.frame.surfaceEntry?.passage;
+    const c=visibleStage();
+    if(!c || !geography)return null;
+    const pose=c.frame.contentWindow?.SphereBiome?.pose?.(),lib=library();
+    if(!pose || !Number.isFinite(pose.altitudeM) || c.worldKey!==lib?.world?.key)return null;
+    const passage=c.frame.surfaceEntry?.passage;
     if(passage)return walking.passageCamera(passage,pose,state.radius).position;
-    const item=lib.entry(current.id);
+    const item=lib.entry(c.id);
     return item?geography.worldPosition(state,item,pose,SphereAtlas,SphereWorld):null;
   }
   function capturePlace(){
@@ -2226,7 +2232,7 @@
   window.SphereStageFrame = Object.freeze({ get ready(){return stageReady;}, visit, manualMovement, settleApproach, movementSpeed, livePosition, presentCamera,
     releaseRendererSurvey(renderer){if(window.SphereApp?.renderer===renderer)retireSurvey();},
     get cameraHost(){
-      return [current,parked].find(c=>c?.shell.isConnected && c.shell.style.opacity!=='0')?.shell;
+      return visibleStage()?.shell;
     }, enterAtAddress, capturePlace, returnToPlace,
     supportsLowAddress(state){return !!geography && !!library()?.matchesWorld(state) &&
       geography.supportsLowAddress(state,library(),SphereAtlas,SphereWorld);},

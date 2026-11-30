@@ -5,6 +5,8 @@ import {frontageFrame} from './station-exterior.mjs';
 import {createBridgeBiome,projectAperture} from './bridge-biome.mjs';
 import {trialSettings} from './doorway-trial.mjs';
 import {lightFor} from './destination-light.mjs';
+import {layerWeight} from './atmosphere.js';
+import {apronRunM,hallHalfM} from '../border-transport/0.10.0/district.mjs';
 
 const vertex=`#version 300 es
 out vec2 uv;
@@ -24,13 +26,14 @@ function apertures(station){
 // retain the same regional sky and ground. The hall depth pass owns the jambs.
 const cityClipMinPixels=16*16;
 
-export function makeFrontageWindow(gl,link,host,border,invalidate){
+export function makeFrontageWindow(gl,link,host,border,invalidate,{authoredOnly=false}={}){
   const lib=host.SphereBiomeLibrary,stage=host.SphereStageFrame,world=host.SphereWorld,atlas=host.SphereAtlas,app=host.SphereApp;
   let active=null,controller=null,preparing=null,provider=null,error='',phase='',draws=0;
   let waitingForView=false;
   let stationKey=null,doors=[],card=null,program=null,texture=null,rect=null,sampler=null,textureWidth=0,textureHeight=0;
   let observed='',mode='regional',sourceTarget=null,scratchTimer=0,authoredRevision=0;
   let cellSet=new Set(),clipDraws=0,clipRect=null;
+  let readyAt=0,exteriorWeight=1,fading=false;
   function releaseScratch(){
     if(scratchTimer)clearTimeout(scratchTimer);scratchTimer=0;
     if(texture)gl.deleteTexture(texture);texture=null;textureWidth=textureHeight=0;
@@ -38,6 +41,7 @@ export function makeFrontageWindow(gl,link,host,border,invalidate){
   }
   function release(){
     controller?.abort();controller=null;preparing=null;active=null;waitingForView=false;error='';phase='';observed='';mode='regional';
+    readyAt=0;exteriorWeight=1;fading=false;
     const cells=trialSettings(host).cells;cells.released+=cellSet.size;cellSet=new Set();cells.resident=0;cells.drawn=0;clipRect=null;
     card?.dispose();card=null;provider?.dispose();provider=null;
     releaseScratch();if(program)gl.deleteProgram(program);program=null;
@@ -111,8 +115,19 @@ export function makeFrontageWindow(gl,link,host,border,invalidate){
     if(!inside){
       // The apron belongs to this face at every heading. Station geometry
       // masks the exterior wherever the wall fills the view.
-      if(at.depth>0 || -at.depth>480 || at.lateral>120 || eye[1]>at.socket[1]+at.route.door[1]+65)return null;
-      return {door:doors.find(d=>d.side===at.side && d.route===at.route),outside:true};
+      if(at.depth>0)return null;
+      const door=doors.find(d=>d.side===at.side && d.route===at.route);
+      const face=stage.stationFrontages(border.transport,station,at.route)[at.side];
+      if(face.exterior){
+        // A street continues along the entire face. Resolve it before the
+        // buildings fill the view, including when the pilot looks along the wall.
+        const range=Math.hypot(-at.depth,Math.max(0,Math.abs(eye[0])-hallHalfM),Math.max(0,eye[1]));
+        if(range>apronRunM*6)return null;
+        const weight=layerWeight(apronRunM*2,apronRunM*5,range)*layerWeight(apronRunM,apronRunM*3,eye[1]);
+        return {door,outside:true,weight};
+      }
+      if(authoredOnly || -at.depth>480 || at.lateral>120 || eye[1]>at.socket[1]+at.route.door[1]+65)return null;
+      return {door,outside:true};
     }
     if(eye[2]<=0 || eye[2]>=station.widthM || eye[1]>=station.roofM)return null;
     let best=null,bestScore=0;
@@ -120,6 +135,7 @@ export function makeFrontageWindow(gl,link,host,border,invalidate){
       const projection=projectAperture(camera,door);
       if(!projection || projection.areaPixels<4)continue;
       const face=stage.stationFrontages(border.transport,station,door.route)[door.side];
+      if(authoredOnly && !face.exterior)continue;
       if(face.profile==='meadow' && !face.exterior && face.canEnterPack)continue;
       const close=door.route===at.route && door.side===at.side && at.lateral<12 && at.depth<100;
       const score=projection.areaPixels*(close?100:1);
@@ -152,7 +168,7 @@ export function makeFrontageWindow(gl,link,host,border,invalidate){
     waitingForView=false;
     const selected=select(station,camera,inside);
     if(!selected){if((inside || camera.eye[2]<=0 || camera.eye[2]>=station.widthM) && active)release();return false;}
-    const {door,projection,outside}=selected;
+    const {door,projection,outside,weight=1}=selected;
     const face=stage.stationFrontages(border.transport,station,door.route)[door.side];
     const item=face.canEnterPack?lib.entry(face.instanceId):null;
     if(face.instanceId && !face.exterior && !item?.occurrence){if(active)release();return false;}
@@ -183,6 +199,7 @@ export function makeFrontageWindow(gl,link,host,border,invalidate){
               if(controller===request){authoredRevision++;invalidate();}
             }});
             if(typeof provider?.draw!=='function'||typeof provider?.dispose!=='function')throw Error('Exterior must supply draw and dispose.');
+            readyAt=performance.now();
           }
         }else await app.renderer.prepare(state,{preview:true,signal:request.signal,onProgress:update=>{if(controller===request)phase=update.phase??'';}});
       };
@@ -195,6 +212,10 @@ export function makeFrontageWindow(gl,link,host,border,invalidate){
       });
     }
     if(preparing||error)return false;
+    const fade=1-layerWeight(0,650,performance.now()-readyAt);
+    fading=outside && !!provider && weight>0 && fade<1;
+    exteriorWeight=outside && provider?weight*fade:1;
+    if(outside && exteriorWeight===0)return false;
     const trial=trialSettings(host),light=lightFor(trial,direct,core.shellshine);
     // At the 18-by-18-pixel survey mark the direct draw used no card and matched its GPU time.
     if(provider && item?.packId==='sideways-city' && !outside && pose &&
@@ -216,7 +237,8 @@ export function makeFrontageWindow(gl,link,host,border,invalidate){
   }
   return {
     draw,reset:release,get pending(){return !!preparing;},get error(){return error;},
-    get needsFrame(){return (waitingForView && !app.renderer.preparingView) || !!(active && !active.exterior && !preparing && !error && (app.renderer.needsFrame || observed!==nativeStamp()));},
+    get exteriorWeight(){return exteriorWeight;},
+    get needsFrame(){return fading || (waitingForView && !app.renderer.preparingView) || !!(active && !active.exterior && !preparing && !error && (app.renderer.needsFrame || observed!==nativeStamp()));},
     get stats(){const s=card?.stats;return {draws,id:active?.id??null,provider:active?.exterior??null,pending:!!preparing,phase,error,
       mode,aperture:s?.activeKey??null,captures:s?.captureCount??0,reuses:s?.reuseCount??0,
       cardBytes:s?.residentBytes??0,scratchBytes:textureWidth*textureHeight*4+(sourceTarget?sourceTarget.w*sourceTarget.h*6:0),
