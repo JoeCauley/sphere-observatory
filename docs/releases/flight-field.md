@@ -19,4 +19,8 @@ On the return to the cavity, a cold regional renderer briefly exposed the pale A
 
 ![Comparing the same Bay 0 roof before and after preparing its receiving renderer](../../examples/flight/roof-return.jpg)
 
+With the normal window controls visible, the Meadow and Industry renderers held the same 80-degree horizontal lens on both sides of the flight. On a separate hand-flown descent at a 67-degree lens over a station, the regional view had cleared the clouds and lowered the detail as the station took over at 24 km. Preserving the selected weather and render settings kept the clouds in place. The mean RGB change in the moving crop fell from 3.90% to 0.75% of the channel range.
+
+![The regional weather above the station before entry, after the original entry and after the corrected entry](../../examples/flight/station-weather.jpg)
+
 The repository includes the surface-survey baker, the source geometry for each installed location and browser regressions for five poses on the projector approach and the composed pictures on departure. Run `npm ci`, `npm test`, and `npm run test:border:stations` to exercise those checks locally. The border browser suite uses Chromium.

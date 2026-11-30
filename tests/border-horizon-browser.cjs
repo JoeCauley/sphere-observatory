@@ -154,18 +154,28 @@ async function main() {
     assert(walked.walking && !walked.owner && walked.world === landed.world);
     assert(Math.abs(walked.clearance - 1.72) < .03, 'The walker lost the support of the native mesh');
     // Check the actual picture on either side of the altitude exchange with a different lens.
-    await page.evaluate(() => window.aboveRoof());
+    await page.evaluate(() => {
+      const renderer=SphereApp.renderer,draw=renderer.draw.bind(renderer);
+      renderer.draw=(state,...args)=>{
+        window.roofRenderSettings=[state.clouds,state.cavityHaze,state.geometryDetail,state.antialias];
+        return draw(state,...args);
+      };
+      window.aboveRoof();
+    });
     await page.waitForFunction(() => !SphereLoading.active && !SphereStageFrame.current &&
       document.querySelector('#viewport canvas[data-station]:not([hidden])'));
     await page.waitForTimeout(400);
     if(process.env.SPHERE_BORDER_OUTPUT)await page.locator('#viewport').screenshot({path:path.join(process.env.SPHERE_BORDER_OUTPUT,'aerial-roof.png')});
     const before = await page.screenshot({clip});
+    const sourceSettings=await page.evaluate(()=>window.roofRenderSettings);
     await page.locator('#viewport').focus();
     await page.keyboard.down('KeyQ');
     try {
       await page.waitForFunction(() => document.querySelector('#stageFrame iframe')?.surfaceEntry?.active);
     } finally { await page.keyboard.up('KeyQ'); }
     const after = await page.screenshot({clip});
+    assert.deepEqual(await page.evaluate(()=>window.roofRenderSettings),sourceSettings,
+      'Taking the station controls changed the geographic weather or detail settings');
     const [lensDelta] = await screenDeltas(page, [before,after].map(p => p.toString('base64')));
     assert(lensDelta<.025, 'The same roof changed its framing across the geographic handoff: '+lensDelta);
     // The Main/pack exchange at 20 km and the roof-sky change at 18 km are different transitions.

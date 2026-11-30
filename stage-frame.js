@@ -268,7 +268,9 @@
     frame.src = new URL(scene.entry + query, base).href;
     shell.style.opacity = '0'; shell.style.pointerEvents = 'none';
 
-    if(item.transport || (item.packId==='sideways-city' && surfaceEntry?.geographic) || (id==='infinite-meadow' && surfaceEntry?.geographic && library().entry('border-transport')))
+    // Size a surveyed receiver at its presented aspect before it draws its
+    // first frame. Moving its toolbar on reveal would stretch that frame.
+    if(item.transport || surveyedFlight(scene) || (item.packId==='sideways-city' && surfaceEntry?.geographic))
       Object.assign(bar.style,{position:'absolute',top:'0',left:'0',right:'0',zIndex:'2'});
     shell.append(bar, frame);
     // The pack stays inside the viewport when it enters fullscreen. Moving a live iframe reloads it.
@@ -776,9 +778,13 @@
     if(c.regionalKey===key || (!joined && now-(c.regionalStamp??-Infinity)<40))return true;
     const pose=geography.mainPose(s,item,camera,SphereAtlas,SphereWorld);
     pose.fov=c.frame.surfaceEntry?.horizontalFov??2*Math.atan(rect.width/rect.height/(api.flightFocal?.()??recipe.focal))*180/Math.PI;
-    if(joined){pose.clouds=false;pose.cavityHaze=0;}
+    // The station looks through to Main's weather and detail. Its exposed
+    // local air clears by altitude as the camera approaches the open roof.
+    if(!joined || !item.transport){
+      if(joined){pose.clouds=false;pose.cavityHaze=0;}
+      pose.geometryDetail=false;pose.antialias=Math.min(pose.antialias??0,1);
+    }
     if(new URLSearchParams(location.search).get('weather')==='off'){pose.atmosphere=0;pose.weatherStrength=0;pose.cavityHaze=0;pose.clouds=false;}
-    pose.geometryDetail=false;pose.antialias=Math.min(pose.antialias??0,1);
     if(recipe.density===0 && !item.transport){pose.clouds=false;pose.textureDetail=false;pose.richMaterials=false;}
     if(lowVacuum){
       // The station paints the roof and open well. Its transparent sky needs Main at the same lens and resolution.

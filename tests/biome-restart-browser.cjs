@@ -21,20 +21,26 @@ function record(name,observation) {
 // Compare what was actually on either side of a frame exchange. While Main is
 // visible, the outermost shade shell is a conservative bound on every plate.
 function startFlightProbe() {
-  const result=window.__flightProbe={samples:0,mainSamples:0,swaps:0,uncovered:0,loaderFrames:0,shadeShellFrames:0,maxMainRadiusFraction:0,events:[]};
-  let previous=null,previousVeil=0;
+  const result=window.__flightProbe={samples:0,mainSamples:0,swaps:0,loaderFrames:0,shadeShellFrames:0,maxMainRadiusFraction:0,events:[]};
+  let previous=null;
   function sample() {
     const stage=window.SphereStageFrame;
     const shell=document.querySelector('#stageFrame'),frame=shell?.querySelector('iframe');
     const visible=shell&&Number(getComputedStyle(shell).opacity)>.5;
     const api=frame?.contentWindow?.SphereBiome;
     const scene=visible?(api?.id||frame?.title||'child'):'Main';
-    const veil=Math.max(stage.cloudOpacity||0,visible?(api?.inspect().veil||0):0);
+    const state=visible?api?.inspect():null;
+    const veil=Math.max(stage.cloudOpacity||0,state?.veil||0);
+    const canvas=visible&&frame?.contentDocument.querySelector('canvas');
+    const lens=canvas&&api?.flightFocal?2*Math.atan(canvas.clientWidth/canvas.clientHeight/api.flightFocal())*180/Math.PI:SphereApp.cameraSample().fov;
+    const current={scene,veil,lens,draws:state?.frames??null,packFov:state?.fov??null,
+      canvas:canvas?[canvas.clientWidth,canvas.clientHeight,canvas.width,canvas.height]:null,
+      frame:visible?[frame.getBoundingClientRect().width,frame.getBoundingClientRect().height]:null,
+      focal:visible?api?.flightFocal?.():null};
     result.samples++;
-    if(previous&&scene!==previous){
-      const cover=Math.max(previousVeil,veil);
-      result.swaps++;if(cover<.98)result.uncovered++;
-      result.events.push({from:previous,to:scene,cover});
+    if(previous&&scene!==previous.scene){
+      result.swaps++;
+      result.events.push({from:previous,to:current});
     }
     if(!visible){
       result.mainSamples++;
@@ -47,7 +53,7 @@ function startFlightProbe() {
     }
     const card=document.querySelector('#sceneLoading');
     if(!visible&&veil<.98&&card&&!card.hidden&&getComputedStyle(card).display!=='none'&&Number(getComputedStyle(card).opacity)>.05&&card.getBoundingClientRect().width>0)result.loaderFrames++;
-    previous=scene;previousVeil=veil;
+    previous=current;
     if(!result.done)requestAnimationFrame(sample);
   }
   sample();
@@ -102,8 +108,14 @@ async function main() {
     await visit(meadow);const meadowArrival=await pose();await page.evaluate(startFlightProbe);await fly(industry);
     const probe=await page.evaluate(()=>{window.__flightProbe.done=true;return {probe:window.__flightProbe,flight:SphereStageFrame.lastFlight};});
     record('Prepared Meadow to Industry flight',probe);
-    assert(probe.probe.swaps>=2&&probe.probe.mainSamples>0);
-    assert.equal(probe.probe.uncovered,0);assert.equal(probe.probe.loaderFrames,0);assert.equal(probe.probe.shadeShellFrames,0);
+    assert(probe.probe.mainSamples>0);
+    assert.deepEqual(probe.probe.events.map(e=>[e.from.scene,e.to.scene]),[[meadow,'Main'],['Main',industry]]);
+    for(const {from,to} of probe.probe.events){
+      assert(Math.max(from.veil,to.veil)<.01,'The surveyed route must keep the landscape clear through both exchanges');
+      assert(Math.abs(from.lens-to.lens)<.1,'The horizontal lens changed at '+from.scene+' to '+to.scene);
+      assert((from.scene==='Main'?to:from).draws>=3,'The local renderer must already be presenting frames');
+    }
+    assert.equal(probe.probe.loaderFrames,0);assert.equal(probe.probe.shadeShellFrames,0);
     const airborne=await pose();await page.frameLocator('#stageFrame iframe').locator('#world').focus();
     await page.keyboard.down('KeyW');try {await page.waitForTimeout(520);}finally{await page.keyboard.up('KeyW');}
     await page.keyboard.down('KeyX');try {await page.waitForTimeout(280);}finally{await page.keyboard.up('KeyX');}
