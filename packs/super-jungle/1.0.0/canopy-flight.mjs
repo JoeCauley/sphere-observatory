@@ -16,11 +16,11 @@ export function findOpening(origin,perp,groundAt,headroom,clearStep,doors=[]){
     if(distance>0&&distance<=32)rays.push([Math.atan2(dz,dx),distance]);
   }
   for(const [a,length] of rays){
-    const dx=Math.cos(a),dz=Math.sin(a),steps=Math.ceil(length/.5);let previous=origin;
+    const dx=Math.cos(a),dz=Math.sin(a),steps=Math.ceil(length/.25);let previous=origin;
     for(let i=1;i<=steps;i++){
       const distance=length*i/steps,eastM=origin.eastM+dx*distance,northM=origin.northM+dz*distance;
       const p={...origin,eastM,northM,altitudeM:groundAt(eastM,northM)+1.7};
-      if(Math.abs(p.altitudeM-previous.altitudeM)>.40||!clearStep(previous,p))break;
+      if(Math.abs(p.altitudeM-previous.altitudeM)>.30||!clearStep(previous,p))break;
       previous=p;
       if(distance>2&&headroom(p)){candidates.push({distance,p});break;}
     }
