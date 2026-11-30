@@ -41,7 +41,12 @@ function projectorReading(){
 }
 const preparation=new AbortController();
 addEventListener('pagehide',()=>preparation.abort(),{once:true});
-const preparedView=host?await prepareStationView(canvas,{capture:false,cavityBackdrop:true},preparation.signal):null;
+let preparedView=null;
+if(host){
+  canvas.dataset.compilingPrograms='true';
+  try{preparedView=await prepareStationView(canvas,{capture:false,cavityBackdrop:true},preparation.signal);}
+  finally{delete canvas.dataset.compilingPrograms;}
+}
 const view=makeView(canvas,{preparedView,capture:false,cavityBackdrop:!!host,district,land:s=>stage?.stationLand?.(district,s),
   habitats:s=>stage?.stationHabitats?.(district,s),pictureDestination:stage?.stationMeadowBridge,invalidatePictures:()=>{paint=null;},
   createHabitat:stage ? (gl,link)=>makeFrontageWindow(gl,link,host,installation,()=>{paint=null;}) : null,
@@ -366,8 +371,11 @@ function frame(now){
     draws++;paint={pose,time,direct,station,width,height,hydraulic,windTime};
   }
   renderHUD(now);frames++;
-  if(firstDraw && draws && !view.bridgePending && !view.picturePreparation){
-    if(view.bridgeError || view.farPictures?.failed)rejectDraw(Error('Station doorway unavailable: '+(view.bridgeError || 'could not capture the visible opening')));
+  // On the exposed roof, support and optical geometry are already present.
+  // A photograph for a distant enclosed doorway can complete during flight.
+  const roofReady=environment.air==='vacuum' && draws>=2;
+  if(firstDraw && draws && (roofReady || (!view.bridgePending && !view.picturePreparation))){
+    if(!roofReady && (view.bridgeError || view.farPictures?.failed))rejectDraw(Error('Station doorway unavailable: '+(view.bridgeError || 'could not capture the visible opening')));
     else firstDraw();
     firstDraw=null;
   }
@@ -407,7 +415,7 @@ window.SphereBiome={id,version,contract:'sphere-biome/1',ready,arrived,begin,asc
         mouth.depth>reach || mouth.depth < -apronRunM))return null;
     return stage?.stationFrontages(district,station,mouth.route)[mouth.side];
   },
-  inspect:()=>({frames,draws,air:airMemory.reading,display:view.display,projector:projectorReading(),veil:0,scripted:!!script,held,station:station?.address.key,layout:station?.layout,locked:record?.locked??false,
+  inspect:()=>({frames,draws,preparingGround:!!firstDraw && !!(view.bridgePending || view.picturePreparation),air:airMemory.reading,display:view.display,projector:projectorReading(),veil:0,scripted:!!script,held,station:station?.address.key,layout:station?.layout,locked:record?.locked??false,
     bridge:view.bridge,habitatWindow:view.habitatWindow,
     maintenance:valveFace()?{face:valveFace(),...view.drains.read(valveFace(),Date.now()/1000)}:null,
     wall:view.wall,geometryBytes:view.geometryBytes,group:group.id,time,uploads:view.uploads,residentStations:previews.size,pace:Number(el('pace').value),blocked:message,error:issue})};

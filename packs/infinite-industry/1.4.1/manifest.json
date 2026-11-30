@@ -72,8 +72,8 @@
   "assets": [
     {
       "path": "app.js",
-      "bytes": 28835,
-      "sha256": "618516fbf5cbfd293bb912a123e4785172f03148870aa3299a9f88474210ecd2"
+      "bytes": 28941,
+      "sha256": "6ec2d8850b9826355bcd1b4fa81c54c835fa51005615f9aa4b625a3db9085742"
     },
     {
       "path": "ascent.js",

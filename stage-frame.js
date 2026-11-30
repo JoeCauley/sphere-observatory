@@ -941,7 +941,8 @@
       if (scene.glide) return child?.SphereIndustryHost?.status === 'ready' ? Promise.resolve('ready') : null;
       return child?.location.href !== 'about:blank' && opened.frame.contentDocument?.readyState === 'complete'
         ? sleep(600).then(() => 'ready') : null;
-    }, () => opened.frame.contentWindow?.SphereBiome?.inspect?.()?.preparingGround === true);
+    }, () => !!opened.frame.contentDocument?.querySelector('canvas[data-compiling-programs="true"]') ||
+      opened.frame.contentWindow?.SphereBiome?.inspect?.()?.preparingGround === true);
   }
 
   function biomeArrival(opened, fromAir) {

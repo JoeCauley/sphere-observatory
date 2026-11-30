@@ -85,8 +85,8 @@
   "assets": [
     {
       "path": "app.js",
-      "bytes": 52047,
-      "sha256": "1b36fc848e65c31cb425204715cc67bf6d1a97df70d83d3b01bf4c5601ac2fbd"
+      "bytes": 52153,
+      "sha256": "6de3095cade55f36277aed1b716caa22f23afe5c9515d0923c32b90d18f86b9a"
     },
     {
       "path": "atlas-lease.js",

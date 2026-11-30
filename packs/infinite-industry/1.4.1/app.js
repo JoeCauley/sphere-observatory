@@ -25,7 +25,9 @@ export async function preparePack(host){
  if(!window.frameElement?.dataset.worldKey)return;
  const gl=document.getElementById('world').getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:true});
  const lease=host.trackContext(gl);
- return {lease,programs:await prepareFieldGraphics(gl,host.abort.signal)};
+ gl.canvas.dataset.compilingPrograms='true';
+  try{return {lease,programs:await prepareFieldGraphics(gl,host.abort.signal)};}
+  finally{delete gl.canvas.dataset.compilingPrograms;}
 }
 export function mountPack(host,prepared){
  const $=id=>document.getElementById(id),canvas=$('world'),lease=prepared?.lease??host.trackContext(canvas.getContext('webgl2',{alpha:!!window.frameElement?.dataset.worldKey,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:true}));
