@@ -1,4 +1,5 @@
 import {FieldDisplay} from '../../kit/field-display.mjs';
+import {fieldExposure} from '../../kit/surface-exposure.mjs';
 import {airCamera,drawAir,retireAir} from '../../kit/air-camera.mjs';
 import {R,cameraBasis,poseFrame,toGlobal,renderOrigin,smooth} from './coordinates.js';
 import {terrain,terrainPhases,landmarks,sceneLight,clearance,TUFTS_PER_TILE,GROUND_DATUM} from './model.js';
@@ -136,6 +137,8 @@ precision highp int;
 in vec3 color,normal,position;in float distanceM,edgeAlpha;out vec4 frag;
 uniform float uDaylight,uAlpha,uGround,uReveal;uniform bool uPaved;uniform vec2 uTrench;uniform vec3 uTexturePhase;uniform vec2 uSiteOffset;
 uniform vec3 uCamera;
+${fieldExposure}
+uniform float uFieldJoined;
 uniform float uCover,uCoverHeight;uniform vec2 uCoverOrigin;
 ${BORDER_GLSL}
 ${WIND_GLSL}
@@ -173,7 +176,16 @@ void main(){
  float fog=(1.-exp(-distanceM/14000.))*(1.-uReveal);
  col=mix(col,mix(vec3(.008,.012,.023),vec3(.58,.68,.62),smoothstep(.015,.8,uDaylight)),fog*.82);
  float opacity=uAlpha*edgeAlpha;if(opacity<.003)discard;
- frag=vec4(pow(max(col,vec3(0.)),vec3(1./2.2)),opacity);
+ vec3 encoded=pow(max(col,vec3(0.)),vec3(1./2.2));
+ // A terrain texel replaces a shell texel with the same linear colour and exposure.
+ // Once individual leaves resolve, their directional reflections can be seen.
+ if(uFieldJoined>.5 && uGround>.5){
+  float pixelM=max(length(dFdx(position.xz)),length(dFdy(position.xz)));
+  vec3 mean=mix(vec3(.055,.12,.014),vec3(.25,.33,.080),.15+.62/3.+.25*.5)*.94;
+  vec3 canopy=mix(col/max(.04,uDaylight),mean,smoothstep(.8,8.,pixelM));
+  encoded=fieldDisplay(canopy);
+ }
+ frag=vec4(encoded,opacity);
 }`;
 const VS_TERRAIN=`#version 300 es
 precision highp float;
@@ -417,7 +429,7 @@ export class Renderer {
   draw(state,residency,{timing=true,inspection='all'}={}){
     const gl=this.gl,start=performance.now(),base=state.pose;
     const host=this.joinedSurface?window.parent:null;
-    const air=airCamera(this.airMemory??={},'infinite-meadow',base,host?.SphereApp?.sceneSeconds??state.windTime,
+    const air=airCamera(this.airMemory??={},'infinite-meadow',base,host?.SphereAir?.time()??state.windTime,
       {weather:!host?.SphereAir?.disabled,direct:this.light?.direct??1,source:[135,terrain(135,-68)+1,-68]});
     const p=air.pose,origin=renderOrigin(p);this.frame++;this.uploadBytes=0;
     this.focal=this.horizontalFov?this.canvas.width/this.canvas.height/Math.tan(this.horizontalFov*Math.PI/360):1.428148;
@@ -454,6 +466,7 @@ export class Renderer {
       for(const [key,value] of [['uDaylight',interiorDaylight],['uReveal',this.joinedSurface?1:reveal],['uGround',1],['uAlpha',terrainAlpha]])this.uniform(program,key,1,value);
       const wind=windUniforms(state),cover=profileFor(state.grassDensity,state.grassHeightScale,state.grassWidthScale);this.uniform(program,'uWindPhase',2,wind.spatial);this.uniform(program,'uWindTime',3,wind.temporal);this.uniform(program,'uBend',1,cover.bend);this.uniform(program,'uCoverHeight',1,cover.height[1]);this.uniform(program,'uCover',1,state.grassbox?1:0);
       this.uniform(program,'uTransitionPhase',4,transitionPhases(p.eastM,p.northM));
+      this.uniform(program,'uFieldJoined',1,this.joinedSurface?1:0);this.uniform(program,'uFieldExposure',4,incoming?.exposure??[1,1,1,0]);
       const surface=surfaceAnchor(p.eastM,p.northM);this.uniform(program,'uSurfaceOrigin',2,surface.origin);this.uniform(program,'uSurfaceBlockLow','uint2',surface.low);this.uniform(program,'uSurfaceBlockHigh','uint2',surface.high);
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);this.terrainMesh.draw();gl.disable(gl.BLEND);calls++;triangles+=this.terrainMesh.count/3;
     }

@@ -3,7 +3,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('nod
 const {chromium}=require('playwright'),{start}=require('./support/observatory-server.cjs'),{executable,saveAtlasMark}=require('./support/biome-browser.cjs');
 const dir=path.resolve(process.env.SPHERE_GROVE_FIELD||fs.mkdtempSync(path.join(os.tmpdir(),'sphere-groves-'))),store=path.join(dir,'field-atlas.json');
 fs.mkdirSync(dir,{recursive:true});
-if(!fs.existsSync(store))fs.copyFileSync(process.env.SPHERE_FIELD_REGISTER,store);
+const prior=process.env.SPHERE_FIELD_REGISTER;
+if(prior&&!fs.existsSync(store))fs.copyFileSync(prior,store);
 const r={samples:[]},write=()=>fs.writeFileSync(path.join(dir,'occurrences.json'),JSON.stringify(r,null,2));
 (async()=>{
  const h=await start({storePath:store}),b=await chromium.launch({executablePath:executable(),headless:true});
@@ -42,6 +43,28 @@ const r={samples:[]},write=()=>fs.writeFileSync(path.join(dir,'occurrences.json'
    const yaw=Math.atan2(dx,-dz),drag=Math.atan2(Math.sin(yaw-p0.yaw),Math.cos(yaw-p0.yaw))/.004,n=Math.max(1,Math.ceil(Math.abs(drag)/(.6*box.width)));
    for(let i=0;i<n;i++){const x=box.x+box.width*(drag<0?.82:.18),y=box.y+box.height*.56;await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x+drag/n,y-(.10-p0.pitch)/(.004*n),{steps:4});await p.mouse.up();}
    await canvas().focus();await p.keyboard.down('KeyW');try{await p.waitForFunction(at=>{const q=groveState().pose;return q&&Math.hypot(q.eastM-at.eastM,q.northM-at.northM)<3.2;},at,{timeout:55000});}finally{await p.keyboard.up('KeyW');}
+  }
+  if(!prior){
+    // Generate the three old-style walking marks through the public Atlas and
+    // the current site's support geometry, using only this checkout.
+    for(const [id,name] of [[primary,'Bay 0 Jungle buttress'],[violet,'Violet mineral fork'],['border-transport','Plain wall beyond Bay +1']]){
+      const exists=await p.evaluate(n=>SphereBiomeLibrary.marks().some(m=>m.name===n),name);if(exists)continue;
+      await p.evaluate(async id=>{
+        const l=SphereBiomeLibrary,item=l.entry(id)??await l.install(id);let pose;
+        if(id==='border-transport'){
+          const {roofSlabM}=await import('/packs/border-transport/0.10.0/district.mjs'),site=item.transport.sites.find(s=>s.bay===1);
+          pose={eastM:site.x+105400,northM:-430,altitudeM:site.roofM+roofSlabM+1.7,yaw:Math.PI/2,pitch:-.018,mode:'walk'};
+        }else{
+          const o=item.occurrence,point=o.tree??o.fork;
+          pose={...point.local,eastM:point.local.eastM+28,altitudeM:2,yaw:-Math.PI/2,pitch:.12,mode:'walk'};
+          const {cameraState}=await import('/packs/kit/native-habitat.mjs');
+          const s=cameraState(window,item,pose),chart=SphereGround.frame(s),at=chart.local(s.position);
+          pose.altitudeM=SphereGround.height(s,chart,at[0],at[2])*1000+1.72;
+        }
+        SphereStageFrame.close();await SphereStageFrame.open(id,{entry:{geographic:true,pose,horizontalFov:75}});
+      },id);
+      await ready(id);await saveAtlasMark(p,name);
+    }
   }
   await markVisit('Bay 0 Jungle buttress',primary);await snap('start-at-bay-zero-tree');
   // Hold just the next native preparation and cancel with actual pilot input.

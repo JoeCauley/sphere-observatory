@@ -1,3 +1,4 @@
+import {denseAirAhead} from './local-air.mjs';
 // Distances and speeds are metres and seconds in the pack's local tangent chart.
 export function closingSpeed(distance, requested, acceleration=34, riseTime=.65) {
   if(!Number.isFinite(distance))return requested;
@@ -23,7 +24,14 @@ export function firstSurface(p,dir,range,support,blocked){
   }
   return ground;
 }
-export function limitApproach(p,direction,wanted,dt,motion,support,blocked) {
+function airBound(p,direction,wanted,field){
+  if(!field?.density)return wanted;
+  const distance=denseAirAhead(field,[p.eastM,p.altitudeM,p.northM],direction);
+  // A plume permits slow transit. A solid requires a full stop.
+  const penetration=22/Math.sqrt(Math.max(.08,field.density));
+  return Math.min(wanted,penetration+closingSpeed(distance,wanted));
+}
+export function limitApproach(p,direction,wanted,dt,motion,support,blocked,field) {
   if(!(dt>0 && wanted>0))return 0;
   // The flat shell bound covers the long, fast part. Near relief, include solids
   // that the course can actually hit, including a low overhang or a gantry.
@@ -32,7 +40,7 @@ export function limitApproach(p,direction,wanted,dt,motion,support,blocked) {
   const hit=clearance<210?firstSurface(p,direction,range,support,blocked):
       direction[1]<-.0001?Math.max(0,clearance/-direction[1]):Infinity;
   const a=34+Math.max(0,clearance-1800)*.13;
-  const bound=closingSpeed(hit,wanted,a);
+  const bound=airBound(p,direction,closingSpeed(hit,wanted,a),field);
   const last=motion.commandMps??Math.min(2,bound);
   motion.commandMps=Math.min(bound,last+(a+last*.8)*dt);
   motion.closingDistance=hit;
@@ -40,12 +48,14 @@ export function limitApproach(p,direction,wanted,dt,motion,support,blocked) {
 }
 // A monotone distance clock. At astronomical ranges it traverses fixed ratios
 // per second. Near the endpoint its stopping distance sets the closing speed.
-export function advanceApproach(script,dt){
+export function advanceApproach(script,dt,p,field){
   const dy=script.to.altitudeM-script.from.altitudeM;
   const length=script.lengthM??=Math.hypot(script.to.eastM-script.from.eastM,script.to.northM-script.from.northM,dy);
   const left=Math.max(0,length-(script.travelledM??0));
   if(left<.035 || length===0)return {pos:1,alt:1,done:true};
-  const speed=closingSpeed(left,150+Math.max(0,left-1600)*.55,34+Math.max(0,left-1800)*.5);
+  const target=closingSpeed(left,150+Math.max(0,left-1600)*.55,34+Math.max(0,left-1800)*.5);
+  const dir=[(script.to.eastM-script.from.eastM)/length,dy/length,(script.to.northM-script.from.northM)/length];
+  const speed=p?airBound(p,dir,target,field):target;
   const v=script.speedMps??Math.min(speed,Math.max(2,length*.04));
   script.speedMps=Math.min(speed,v+(32+left*.32)*dt);
   script.travelledM=Math.min(length,(script.travelledM??0)+script.speedMps*dt);

@@ -48,11 +48,11 @@ async function launchQA(){
 }
 (async()=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sphere-mill-browser-'));let service,openBrowser;
- async function startTrial(name){
+ async function startTrial(name,preserveProduction=false){
    const folder=path.join(dir,name);await fs.mkdir(folder);const file=path.join(folder,'atlas.json');
    if(seed){
      await fs.copyFile(seed,file);
-      for(const suffix of ['.border-atlas','.industry-mills']){
+      for(const suffix of preserveProduction?['.border-atlas','.industry-mills']:['.border-atlas']){
        try{await fs.cp(seed+suffix,file+suffix,{recursive:true});}
        catch(error){if(error.code!=='ENOENT')throw error;}
       }
@@ -60,6 +60,21 @@ async function launchQA(){
    return file;
  }
  try{
+  if(seed && !launcher){
+    let commissioned=false;
+    try{await fs.access(seed+'.industry-mills');commissioned=true;}catch(error){if(error.code!=='ENOENT')throw error;}
+    if(commissioned){
+      const file=await startTrial('commissioned',true);
+      service=await start({storePath:file});const old=await pilot(service.origin,'commissioned register');openBrowser=old.browser;
+      const before=stamp(await view(old.f)),live=await (await fetch(service.origin+'/api/industry-mills?world='+world)).json();
+      assert.deepEqual(before.rack,live.state.machines[before.address].rack);
+      await openBrowser.close();openBrowser=null;await service.close();service=await start({storePath:file});
+      const next=await pilot(service.origin,'commissioned after server restart');openBrowser=next.browser;
+      const after=stamp(await view(next.f));assert.deepEqual(after,before);
+      result.cases.commissioned={before,after};
+      await openBrowser.close();openBrowser=null;await service.close();service=null;
+    }
+  }
   if(process.argv.includes('--reopen')){
    const file=await startTrial('live-close');service=await start({storePath:file});
    const user=await pilot(service.origin,'occupied rack');openBrowser=user.browser;

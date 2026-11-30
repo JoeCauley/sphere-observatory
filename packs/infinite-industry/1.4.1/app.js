@@ -47,13 +47,13 @@ export function mountPack(host){
  // Arrival is a one-time visit command. Reload must continue the checkpoint.
  if(arrival){entryURL.searchParams.delete('arrival');history.replaceState(null,'',entryURL.href);}
  const preparation=new ZonePreparation(new URL('prepare-worker.js',import.meta.url),{build:state.config,maxResident:4,maxPacketBytes:2097152});
- let renderer;try{renderer=new IndustryRenderer(canvas,facility,preparation,lease);renderer.joinedSurface=!!stage;}catch(e){preparation.dispose();throw e;}
+ let renderer;try{renderer=new IndustryRenderer(canvas,facility,preparation,lease);renderer.joinedSurface=!!stage;renderer.horizontalFov=stage?parent.SphereApp.getState().fov:null;}catch(e){preparation.dispose();throw e;}
  let disposed=false,last=0,frame=0,hudTime=0,drag=null,tour=null,overview=null,liftTime=0,measurement=null,recording=null,recordingURL=null;
  // Contract state. A script moves the eye; `keep` is the place last stood in, which is what gets saved
  // while a script runs and afterwards until the controls are taken.
  let script=null,held=null,drawn=0,resolveReady,resolveArrived;const ready=new Promise(r=>resolveReady=r),arrived=new Promise(r=>resolveArrived=r),veil=createVeil(document,stage?null:AIR.blind,AIR.profile);
  const kept=()=>{const k=script?.keep??held;return k?{...state,pose:{...k}}:state;};
- function stepScript(dt){const sc=script;if(sc.held)return;const {pos:e,alt:ea,done:over}=sc.braking?advanceApproach(sc,dt):advance(sc,dt),p=state.pose;
+ function stepScript(dt){const sc=script;if(sc.held)return;const {pos:e,alt:ea,done:over}=sc.braking?advanceApproach(sc,dt,state.pose,renderer.airMemory?.field):advance(sc,dt),p=state.pose;
   for(const k of ['eastM','northM','yaw','pitch'])p[k]=sc.from[k]+(sc.to[k]-sc.from[k])*e;
   p.altitudeM=sc.braking?sc.from.altitudeM+(sc.to.altitudeM-sc.from.altitudeM)*ea:DATUM_M+heightAt(sc.from.altitudeM-DATUM_M,sc.to.altitudeM-DATUM_M,ea);p.mode='flight';
   if(over){if(sc.next){script=sc.next();return;}script=null;held=sc.keep;sc.done(sc.result);}}
@@ -131,7 +131,7 @@ export function mountPack(host){
   const c=Math.cos(p.yaw),s=Math.sin(p.yaw),tilt=Math.cos(p.pitch);
   const dir=[right*c+forward*s*tilt,rise+forward*Math.sin(p.pitch),right*s-forward*c*tilt];
   const len=Math.hypot(...dir);
-  return len?limitApproach(p,dir.map(v=>v/len),wanted,dt,motion,content.support,content.blocked):0;
+  return len?limitApproach(p,dir.map(v=>v/len),wanted,dt,motion,content.support,content.blocked,renderer.airMemory?.field):0;
  }
  const roofOver=(e,n,alt)=>roofAbove(facility,plantAt,e,n,alt);
  // Scripted lift-off. Under a roof it first glides out, level, to the nearest open sky; then it climbs.
@@ -147,10 +147,10 @@ export function mountPack(host){
    if(out){const from={...state.pose},to={...state.pose,...out};script={from,to,keep,t:0,seconds:Math.max(1.5,Math.hypot(to.eastM-from.eastM,to.northM-from.northM)/7),done,result:'revealed',interruptible:true,shape:null,next:climb};event('contract-ascent-from-cover');}
    else script=climb();});}
  window.SphereBiome={contract:'sphere-biome/1',id:'infinite-industry',version:'1.4.1',ready,arrived,
-  pose:()=>({...state.pose,altitudeM:state.pose.altitudeM-DATUM_M}),   // height above the works' ground
+  flightFocal:()=>renderer.field.focal??1.428148,pose:()=>({...state.pose,altitudeM:state.pose.altitudeM-DATUM_M}),   // height above the works' ground
   ascend,begin(){if(script?.held)script.held=false;return arrived;},save(){try{persist();return true;}catch{return false;}},
   dispose(){window.dispatchEvent(new Event('pagehide'));},air:()=>({...structuredClone(AIR),blind:stage?null:AIR.blind}),
-  inspect:()=>({display:renderer.output?.inspect(),air:renderer.airMemory?.reading,ready:preparation.resident.size>0,veil:+veilAt(stage?null:AIR.blind,state.pose.altitudeM-DATUM_M).toFixed(3),frames:frame,scripted:!!script,held:!!script?.held,lod:metrics[metrics.length-1]?.lod??null,drawCalls:metrics[metrics.length-1]?.drawCalls??null})};
+  inspect:()=>({display:renderer.output?.inspect(),light:renderer.light,fov:renderer.field.horizontalFov,gpu:metrics.at(-1)?.gpuResolved,geometryBytes:renderer.info?.geometryBytes,air:renderer.airMemory?.reading,ready:preparation.resident.size>0,veil:+veilAt(stage?null:AIR.blind,state.pose.altitudeM-DATUM_M).toFixed(3),frames:frame,scripted:!!script,held:!!script?.held,lod:metrics[metrics.length-1]?.lod??null,drawCalls:metrics[metrics.length-1]?.drawCalls??null})};
  $('exportEvidence').onclick=()=>download(new Blob([JSON.stringify(inspect(),null,2)],{type:'application/json'}),'Sphere-Infinite-Industry-II001-evidence.json');
  function finishRecording(){if(!recording)return;const active=recording;recording=null;$('record').textContent='Record walking route';active.stop();}
  $('record').onclick=()=>{if(measurement)return;if(recording){finishRecording();return;}if(!canvas.captureStream||typeof MediaRecorder==='undefined'){status('Recording unavailable in this browser.');return;}

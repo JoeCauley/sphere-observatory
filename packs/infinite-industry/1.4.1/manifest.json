@@ -72,8 +72,8 @@
   "assets": [
     {
       "path": "app.js",
-      "bytes": 28088,
-      "sha256": "957127fd7d4ee3593b030d34e54bb18f6b55b75131470f58e23cf6d7fcdf669d"
+      "bytes": 28393,
+      "sha256": "73a0a748c5ed362c3790a3b2f323af3550815041ade2a00eee9c5f6b3d56a243"
     },
     {
       "path": "ascent.js",
@@ -97,13 +97,13 @@
     },
     {
       "path": "field-shaders.js",
-      "bytes": 9389,
-      "sha256": "c0fe1e9206cf555ef385fd1c2839aeb8e6b51503e00642c5bb827f656ba2344d"
+      "bytes": 9872,
+      "sha256": "d7f55c9c87c2f13f91d8d1237dc8d69a37553668cb4751405533453626ca51ac"
     },
     {
       "path": "field-view.js",
-      "bytes": 16844,
-      "sha256": "5e8f979acb482da6c0f0ad660d28297261ba79f5cb38218f961c5f3cb47f57fc"
+      "bytes": 17032,
+      "sha256": "684b9a703bc79c6f9e2ce51e3dbc0033e7b090c42f79e684f855198449e1b2ed"
     },
     {
       "path": "geometry.js",
@@ -152,8 +152,8 @@
     },
     {
       "path": "renderer.js",
-      "bytes": 9001,
-      "sha256": "41b7f208f71cb12ea161ae054d50abbae672ef500b3207427a6ded7a6ff7a2a8"
+      "bytes": 9179,
+      "sha256": "d4102e2756b4e9c4bd49b546f5dea25e58c09b265c022bdc38b2fd7058c20aca"
     },
     {
       "path": "style.css",
@@ -314,13 +314,13 @@
     },
     {
       "path": "../../kit/approach-motion.mjs",
-      "bytes": 2786,
-      "sha256": "487ceb777349cf77aedd145e164a79dd33c6dc042246b67e289eb58ac2c9bef3"
+      "bytes": 3402,
+      "sha256": "68ac6ac3014bf1b975b5007317f551f7b59fe29b710cbc2895e07714afe5212a"
     },
     {
       "path": "../../kit/air-camera.mjs",
-      "bytes": 767,
-      "sha256": "d65cfba2926972955f3e1cda1fdefd3fdbaf1de8b27ca35278573adc6985ef46"
+      "bytes": 786,
+      "sha256": "8641542646df1c078cec57502e7328042e55f289a6a7a22b9b0eff739aef2dab"
     },
     {
       "path": "../../kit/air-volume.mjs",
@@ -329,8 +329,8 @@
     },
     {
       "path": "../../kit/local-air.mjs",
-      "bytes": 4151,
-      "sha256": "120af05bad5ff326094d9e1d456f81710cc42f0e438c12cf52a10d356d8a11ba"
+      "bytes": 4765,
+      "sha256": "77444c5d79cd6b6ce0053fc09963e6d0b5a8a25aa7dfd4e4d705b15a7a40c768"
     },
     {
       "path": "../../kit/field-display.mjs",

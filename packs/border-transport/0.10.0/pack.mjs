@@ -265,6 +265,7 @@ function renderHUD(now){
   el('class').disabled=held||!!script||!apron()||writing;el('class').value=group.id;
   text(el('mode'),pose.mode==='walk'?'Fly':'Walk');el('retry').hidden=!issue && !view.bridgeError;
 }
+let strideM=0;
 function frame(now){
   if(dead)return;
   const dt=Math.max(0,Math.min(.12,(now-(last||now))/1000));last=now;
@@ -298,6 +299,13 @@ function frame(now){
     }else if(yaw!==pose.yaw||pitch!==pose.pitch || (!record.locked&&inHall(p)))accept(p);
   }
   if(previous!==pose && !script && (previous.eastM!==pose.eastM || previous.northM!==pose.northM || previous.altitudeM!==pose.altitudeM)){
+    if(pose.mode==='walk' && previous.mode==='walk' && station && commissioned(station)){
+      const deck=projectorReading()?.support;
+      if(Number.isFinite(deck) && Math.abs(pose.altitudeM-group.eye-deck)<.15){
+        strideM+=Math.hypot(pose.eastM-previous.eastM,pose.northM-previous.northM);
+        if(strideM>=.84){strideM%=.84;host?.SphereStageSound?.play('deck');}
+      }else strideM=0;
+    }
     stage?.observeStationStep?.(window,previous,previous,pose,station);
     if(stage?.stationFrameHeld?.(window)){raf=requestAnimationFrame(frame);return;}
   }

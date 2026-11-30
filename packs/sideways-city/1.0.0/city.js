@@ -240,7 +240,7 @@ function draw() {
   if(hosted && parent.SphereAir){
     const runtime=parent.SphereAir,marsh=frameElement?.dataset.locationId?.includes('marsh');
     const kind=marsh?'rustwater-marsh':'sideways-city';
-    const air=runtime.airCamera(airMemory,kind,pose,parent.SphereApp.sceneSeconds,{source:[40,1,-20],direct:light.direct??1,weather:!runtime.disabled});
+    const air=runtime.airCamera(airMemory,kind,pose,runtime.time(),{source:[40,1,-20],direct:light.direct??1,weather:!runtime.disabled});
     runtime.drawAir(gl,air.field,{eye:air.eye,right,up,forward:f,focal:[focal*h/w,focal],depth:[1,Math.log2(400001)]});
   }
   if(hosted)parent.SphereFieldCamera?.submit(canvas);

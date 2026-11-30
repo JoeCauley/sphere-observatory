@@ -34,7 +34,7 @@ function persist(){if(surfaceEntry?.active===false)return;host.storage.write({st
 host.storage.useValidator(s=>JSON.parse(saveState(parseState(JSON.stringify(s)))));
 try{const saved=host.storage.read();if(saved){state=parseState(JSON.stringify(saved.state));bookmark=parseState(JSON.stringify(saved.bookmark));stage='Saved meadow restored';}}catch(e){status('Save rejected: '+e.message);}
 const stageHost=window.frameElement?.dataset.worldKey ? parent.SphereStageFrame : null;
-flightMotion.resolveSpeed=stageHost?.movementSpeed;flightMotion.limitApproach=stageHost?limitApproach:null;
+flightMotion.resolveSpeed=stageHost?.movementSpeed;flightMotion.limitApproach=stageHost?(p,dir,v,dt,motion,support)=>limitApproach(p,dir,v,dt,motion,support,null,renderer.airMemory?.field):null;
 function publishWind(){
   stageHost?.setMeadowWind?.({time:state.windTime,playing:state.windPlaying});
 }
@@ -94,7 +94,7 @@ if(surfaceEntry?.geographic){
   state.pose.altitudeM=state.pose.mode==='walk'?floor:Math.max(floor,state.pose.altitudeM);
   state.skimEnabled=false;
 }
-let renderer;try{renderer=new Renderer(canvas,stageHost?{horizontalFov:surfaceEntry?.horizontalFov,atlasShader:parent.SphereBiomeSurface.glsl(parent.SphereAtlas),backdrop:p=>stageHost.surfaceBackdrop(window,p)}:{});renderer.joinedSurface=!!stageHost; if(stageHost)renderer.lightAt=p=>stageHost.surfaceLight(window,{...p,altitudeM:p.altitudeM-GROUND_DATUM});}catch(e){$('error').hidden=false;$('error').textContent='The meadow could not start.\n'+e.message;throw e;}
+let renderer;try{renderer=new Renderer(canvas,stageHost?{horizontalFov:surfaceEntry?.horizontalFov??parent.SphereApp.getState().fov,atlasShader:parent.SphereBiomeSurface.glsl(parent.SphereAtlas),backdrop:p=>stageHost.surfaceBackdrop(window,p)}:{});renderer.joinedSurface=!!stageHost; if(stageHost)renderer.lightAt=p=>stageHost.surfaceLight(window,{...p,altitudeM:p.altitudeM-GROUND_DATUM});}catch(e){$('error').hidden=false;$('error').textContent='The meadow could not start.\n'+e.message;throw e;}
 function resize(){const dpr=window.frameElement?.dataset.worldKey && parent.SphereFieldCamera?.need(canvas) ? devicePixelRatio : Math.min(1,devicePixelRatio||1);canvas.width=Math.round(innerWidth*dpr);canvas.height=Math.round(innerHeight*dpr);}
 resize();host.listen(window,'resize',resize);syncUI();
 // Contract state. A script moves the eye; `keep` is the place last stood in, which is what gets saved
@@ -107,7 +107,7 @@ const kept=()=>{const k=script?.keep??held;return k?{...state,pose:{...k.pose},s
 function drawVeil(t){const b=blindOf(state);if(b)Object.assign(BLIND,b);return veil.draw(b?above(state.pose):0,t,renderer.light?.direct??1);}
 // False while an arrival holds the controls. Otherwise the saved place follows the eye again, and a lift-off is handed back.
 function takeOver(){if(script&&!script.interruptible)return false;held=null;if(script){const done=script.done;script=null;stage='Your meadow · explore freely';done('taken-over');}return true;}
-function stepScript(dt){const sc=script;if(sc.held)return;const {pos:e,alt:ea,done:over}=sc.braking?advanceApproach(sc,dt):advance(sc,dt),p=state.pose;
+function stepScript(dt){const sc=script;if(sc.held)return;const {pos:e,alt:ea,done:over}=sc.braking?advanceApproach(sc,dt,state.pose,renderer.airMemory?.field):advance(sc,dt),p=state.pose;
   for(const k of ['eastM','northM','yaw','pitch'])p[k]=sc.from[k]+(sc.to[k]-sc.from[k])*e;
   p.altitudeM=Math.max(terrain(p.eastM,p.northM)+EYE,sc.braking?sc.from.altitudeM+(sc.to.altitudeM-sc.from.altitudeM)*ea:sc.zeroM+heightAt(sc.from.altitudeM-sc.zeroM,sc.to.altitudeM-sc.zeroM,ea));p.mode='flight';
   if(over){script=null;held=sc.keep;stage='Aloft · your place below is kept';sc.done(sc.result);}}
@@ -394,10 +394,10 @@ function ascend(options){if(script||quiet)return Promise.resolve('taken-over');
   stage='Lifting off · your place here is kept';status('Lifting off · your place here is kept');event('contract-ascent',{toM:top});
   return new Promise(done=>{script={from,to,keep,zeroM,t:0,seconds:16,done,result:'revealed',interruptible:true,shape:handoff&&blind?ascentShape(from.altitudeM-zeroM,top,blind):null};});}
 window.SphereBiome={contract:'sphere-biome/1',id:'infinite-meadow',version:'1.3.0',ready,arrived,
-  bridgeSettings,pose:()=>({...state.pose,altitudeM:above(state.pose)}),   // height above the meadow datum
+  flightFocal:()=>renderer.focal??1.428148,bridgeSettings,pose:()=>({...state.pose,altitudeM:above(state.pose)}),   // height above the meadow datum
   ascend,begin(){if(script?.held)script.held=false;return arrived;},save(){try{persist();return true;}catch{return false;}},
   dispose(){window.dispatchEvent(new Event('pagehide'));},air:()=>({profile:'meadow-mist',haze:[],blind:blindOf(state)}),
-  inspect:()=>{const b=blindOf(state);return {display:renderer.output?.inspect(),air:renderer.airMemory?.reading,verge:renderer.stationApron?.row.verge?.home.id??null,exteriorStation:exterior?.station.address.key??null,light:renderer.light,veil:b?+veilAt(b,above(state.pose)).toFixed(3):0,reveal:+sceneLight(state).reveal.toFixed(3),frames:frame,surfaceEdge:chart?.edge??null,rangeM:chart?course(state.pose,chart).distanceM:null,levelCruising:!!flightMotion.level,scripted:!!script,held:!!script?.held,ready:residency.ready,drawCalls:metrics.at(-1)?.drawCalls??null};}};
+  inspect:()=>{const b=blindOf(state);return {display:renderer.output?.inspect(),fov:renderer.horizontalFov,gpu:metrics.at(-1)?.gpuResolved,air:renderer.airMemory?.reading,verge:renderer.stationApron?.row.verge?.home.id??null,exteriorStation:exterior?.station.address.key??null,light:renderer.light,veil:b?+veilAt(b,above(state.pose)).toFixed(3):0,reveal:+sceneLight(state).reveal.toFixed(3),frames:frame,surfaceEdge:chart?.edge??null,rangeM:chart?course(state.pose,chart).distanceM:null,levelCruising:!!flightMotion.level,scripted:!!script,held:!!script?.held,ready:residency.ready,drawCalls:metrics.at(-1)?.drawCalls??null};}};
 host.frame(tick);status(script?'Arriving from the air · your place here is kept':'Walk the meadow, then lift off from wherever you stop');
 
 

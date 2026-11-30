@@ -51,6 +51,22 @@ export function sampleAir(field,at){
   }
   return {density:field.density,extinction,wind:[field.wind[0]+rise*.23,rise,field.wind[2]-rise*.10]};
 }
+// First entry into an optically dense parcel, measured along the flight course.
+export function denseAirAhead(field,eye,ray,threshold=.012){
+  let nearest=Infinity;
+  for(const blob of field?.blobs??[]){
+    if(blob.k<=threshold)continue;
+    let a=0,b=0,c=-(1-Math.sqrt(threshold/blob.k));
+    for(let i=0;i<3;i++){
+      const o=(eye[i]-blob.center[i])/blob.radius[i],v=ray[i]/blob.radius[i];
+      a+=v*v;b+=o*v;c+=o*o;
+    }
+    if(c<=0)return 0;
+    const disc=b*b-a*c;if(!(a>0 && disc>=0))continue;
+    const along=(-b-Math.sqrt(disc))/a;if(along>=0)nearest=Math.min(nearest,along);
+  }
+  return nearest;
+}
 export function opticalDepth(field,eye,ray,nearestSolid=Infinity){
   let total=0;
   for(const b of field.blobs){

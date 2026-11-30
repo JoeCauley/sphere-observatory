@@ -43,7 +43,7 @@ try{
   window.SphereApp.setBusy(true);window.sphereHabitatEngineReady=true;return;
  }
  const airRuntime=await import(new URL('packs/kit/air-camera.mjs',scriptBase));
- window.SphereAir=Object.freeze({...airRuntime,disabled:query.get('weather')==='off'});
+ window.SphereAir=Object.freeze({...airRuntime,time:()=>window.SphereStageFrame?.meadowWindTime?.()??performance.now()/1000,disabled:query.get('weather')==='off'});
  let enterServiceApproach;
  if(projectorTrip){
    openingStep(3,'Surveying the rolling mill and the two projector landings.');

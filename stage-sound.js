@@ -24,6 +24,16 @@
   const glide = (param, t0, a, t1, b) => { param.setValueAtTime(a, t0); param.exponentialRampToValueAtTime(b, t1); };
 
   const voices = {
+    deck(ctx,out,t0){
+      // The boot and the steel transmit two damped resonances to the pilot.
+      for(const [hz,level,decay] of [[112,.10,.10],[346,.034,.075]]){
+        const note=osc(ctx,'sine',hz),amp=gain(ctx,0);
+        note.connect(amp).connect(out);
+        env(amp.gain,[[t0,0],[t0+.004,level],[t0+decay,0]]);
+        run(note,t0,t0+decay+.025);
+      }
+      return t0+.125;
+    },
     // Lift-off: the arrival played backwards. The three tones swell in and cut off; the engine winds up through thinning air.
     lift(ctx, out, t0, s) {
       const t1 = t0 + s, lead = Math.min(2.2, s * .25), edge = Math.min(.8, s * .3);

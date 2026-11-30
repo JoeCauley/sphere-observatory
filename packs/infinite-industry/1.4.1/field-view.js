@@ -175,13 +175,13 @@ export class FieldView{
   this.tiles=buffer(gl,0);attribute(gl,2,4,32,0,1);attribute(gl,3,4,32,16,1);gl.bindVertexArray(null);
  }
  begin(p,aspect){
-  this.p=p;this.aspect=aspect;this.basis=cameraBasis(p);
+  this.p=p;this.aspect=aspect;this.focal=this.horizontalFov?aspect/Math.tan(this.horizontalFov*Math.PI/360):1.428148;this.basis=cameraBasis(p);
  }
  use(program,center){
   const gl=this.gl,u=program.u,b=this.basis;gl.useProgram(program.p);
-  gl.uniform3fv(u.uRight,b.right);gl.uniform3fv(u.uUp,b.up);gl.uniform3fv(u.uForward,b.forward);gl.uniform1f(u.uAspect,this.aspect);
+  gl.uniform3fv(u.uRight,b.right);gl.uniform3fv(u.uUp,b.up);gl.uniform3fv(u.uForward,b.forward);gl.uniform1f(u.uAspect,this.aspect);gl.uniform1f(u.uFocal,this.focal);
   if(u.uHostedAir){
-    gl.uniform1i(u.uHostedAir,!!this.joined);gl.uniform1f(u.uShadeDirect,this.direct??1);
+    gl.uniform4fv(u.uFieldExposure??null,this.exposure??[1,1,1,0]);gl.uniform1i(u.uHostedAir,!!this.joined);gl.uniform1f(u.uShadeDirect,this.direct??1);
   }
   this.camera(u,center);return u;
  }
@@ -208,7 +208,7 @@ export class FieldView{
   const instance=(key,x,z,c,s)=>{
    let a=groups.get(key);if(!a){a=[];groups.set(key,a);}a.push(x,z,c,s);
   };
-  const {forward,right,up}=this.basis,tan=1/1.428148,wide=tan*this.aspect;
+  const {forward,right,up}=this.basis,tan=1/this.focal,wide=tan*this.aspect;
   for(const {pod:q} of list){
    // Enclose the entire pod, the translation before recentering and the angular
    // slack before reselecting. A sharp turn rebuilds before its first draw.
@@ -276,7 +276,7 @@ export class FieldView{
   if(this.msaa)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   const u=this.use(this.parts,[p.eastM,p.northM]);gl.uniform1f(u.uMSAA,this.msaa);gl.uniform1f(u.uLocal,1);
   let builds=0,shown=0;const shadows=[];
-  const forward=this.basis.forward,right=this.basis.right,up=this.basis.up,tan=1/1.428148,wide=this.aspect*tan;
+  const forward=this.basis.forward,right=this.basis.right,up=this.basis.up,tan=1/this.focal,wide=this.aspect*tan;
   for(const {h} of this.detailList){
    const x=h.center[0]-p.eastM,z=h.center[1]-p.northM,y=18*h.pod.scale-high;
    const r=h.pod.hexM*.77,d=Math.hypot(x,y,z),depth=x*forward[0]+y*forward[1]+z*forward[2];

@@ -20,3 +20,9 @@ assert.equal(opticalDepth(vac,eye,ray),0);
 assert.deepEqual(airResponse({pitch:1},sampleAir(vac,eye),[99,10,70],.016),[0,0]);
 assert.deepEqual(airResponse({},sampleAir(a,eye),[99,10,70],.016,true),[0,0]);
 console.log('Extent, solid clipping, reverse sightline, drift, working exhaust and zero vacuum force pass.');
+
+const {denseAirAhead}=await import('../packs/kit/local-air.mjs');
+const parcel={blobs:[{center:[12,0,0],radius:[5,2,2],k:.20}]};
+assert(denseAirAhead(parcel,[0,0,0],[1,0,0])>7 && denseAirAhead(parcel,[0,0,0],[1,0,0])<12);
+assert.equal(denseAirAhead(parcel,[0,4,0],[1,0,0]),Infinity);
+assert.equal(denseAirAhead(parcel,[12,0,0],[1,0,0]),0);

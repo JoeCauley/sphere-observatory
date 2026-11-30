@@ -53,11 +53,34 @@ export function meadowSurface(e,n) {
   return {color:[.055+(.25-.055)*f,.12+(.33-.12)*f,.014+(.080-.014)*f].map(x=>x*(.94+tone)),height:terrain(e,n),owner:'infinite-meadow'};
 }
 export const tileWidth=128, tileSpanM=1024;
-export const sites=[{id:'infinite-industry',center:mill,sample:worksSurface},{id:'infinite-meadow',center:[0,0],sample:meadowSurface}];
+// Geographical material shares of a subpixel factory roof and its paving.
+const farEnvelope=new Map();
+function districtSurface(e,n){
+  const {district,pod,hex}=locate(e,n);
+  if(!hex || hex.waterWorks)return {color:pod?PALETTES[pod.temperature].ground:paving,height:DATUM_M};
+  const palette=PALETTES[pod.temperature],key=[pod.temperature,hex.role,hex.scale].join('/');
+  let envelope=farEnvelope.get(key);
+  if(!envelope){
+    let cover=0,height=0;
+    const solids=envelopes(hex);
+    for(const part of solids){
+      const roofArea=part.k==='box'?4*part.hx*part.hz:Math.PI*part.r**2;
+      cover+=roofArea;
+      height=Math.max(height,part.k==='box'?part.y+part.hy:part.y+(part.h??part.r));
+    }
+    const roof=Math.min(.9,cover/(.8660254*district.hexM**2));
+    envelope={color:palette.ground.map((v,i)=>v*(1-roof)+palette.body[i]*roof),height:DATUM_M+height};
+    if(farEnvelope.size>=128)farEnvelope.clear();farEnvelope.set(key,envelope);
+  }
+  return envelope;
+}
+export const sites=[{id:'infinite-industry',center:mill,sample:worksSurface},{id:'infinite-meadow',center:[0,0],sample:meadowSurface},
+  {id:'works-district',pack:'infinite-industry',center:mill,spanM:65536,sample:districtSurface},
+  {id:'meadow-fields',pack:'infinite-meadow',center:[0,0],spanM:65536,sample:meadowSurface}];
 // Four sub-samples retain the area of unresolved roof strips. RGB is linear albedo.
 // The alpha channel records the highest sampled surface above the local datum.
 export function bakeSite(site) {
-  const rgba=new Uint8Array(tileWidth*tileWidth*4),mean=[0,0,0],step=tileSpanM/tileWidth;
+  const rgba=new Uint8Array(tileWidth*tileWidth*4),mean=[0,0,0],step=(site.spanM??tileSpanM)/tileWidth;
   for(let y=0;y<tileWidth;y++)for(let x=0;x<tileWidth;x++){
     const color=[0,0,0];let h=0;
     for(const dx of [.25,.75])for(const dy of [.25,.75]){

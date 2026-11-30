@@ -212,10 +212,9 @@ function tick(time){
       airStand=forest;const bank=forest?.network?.bank;
       bankSource=bank?[bank[0],floor(stateAt({...pose,eastM:bank[0],northM:bank[1]}))+3,bank[1]]:[0,0,0];
     }
-    const source=bankSource;
     const runtime=host.SphereAir;
     const kind=item.occurrence.biome===1?'super-jungle':item.packId?.includes('marsh')?'rustwater-marsh':item.packId;
-    const air=runtime?.airCamera(airMemory,kind,pose,host.SphereApp.sceneSeconds,{source,weather:!runtime.disabled});
+    const air=runtime?.airCamera(airMemory,kind,pose,runtime.time(),{source:bankSource,weather:!runtime.disabled});
     const s=stateAt(air?.pose??pose);
     if(air)s.localAir={field:air.field,eye:air.eye,pose:air.pose};
     if(pose.mode==='walk'&&walker){s.walkMode=true;s.walkSurface=true;s.siteAnchor=walker.siteAnchor;s.terrainAnchor=walker.terrainAnchor;s.walkPosition=walker.walkPosition;}

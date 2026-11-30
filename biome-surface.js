@@ -18,7 +18,7 @@
   'use strict';
 
   const UNIT = 5, WIDTH = 64;
-  const surveyBase = new URL('assets/surface-survey/',document.currentScript.src);
+  const surveyBase = document.currentScript?.src ? new URL('assets/surface-survey/',document.currentScript.src) : null;
   async function readSurveys(){
     const get=async url=>{const r=await fetch(new URL(url,surveyBase));if(!r.ok)throw Error('Surface survey '+url+' returned '+r.status);return r;};
     const sites=await (await get('survey.json')).json();
@@ -55,14 +55,14 @@ uniform float uAtlasRadiusKm;
 uniform vec3 uAtlasAxis,uAtlasRight,uAtlasUp;
 uniform vec4 uBorderChart,uBorderSurvey,uTransportChart,uTransportWidths,uMineralFrontage;
 uniform vec4 uAtlasLocalEast,uAtlasLocalNorth,uAtlasLocalGrid;
-uniform vec4 uWorksSurvey,uMeadowSurvey;
-vec3 surveyLevel(vec2 uv,int level,int row){
+uniform vec4 uWorksSurvey,uMeadowSurvey,uWorksDistrict,uMeadowFields,uGroveSurvey;
+vec4 surveyLevel(vec2 uv,int level,int row){
  int side=128;
  for(int i=0;i<7;i++){if(i>=level)break;row+=(side*side+63)/64;side/=2;}
- vec2 at=uv*float(side)-.5;ivec2 base=ivec2(floor(at));vec2 f=fract(at);vec3 result=vec3(0.);
+ vec2 at=uv*float(side)-.5;ivec2 base=ivec2(floor(at));vec2 f=fract(at);vec4 result=vec4(0.);
  for(int y=0;y<2;y++)for(int x=0;x<2;x++){
   ivec2 q=clamp(base+ivec2(x,y),ivec2(0),ivec2(side-1));int i=q.y*side+q.x;
-  result+=texelFetch(uInstalledBiomes,ivec2(i%64,row+i/64),0).rgb*(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y);
+  result+=texelFetch(uInstalledBiomes,ivec2(i%64,row+i/64),0)*(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y);
  }
  return result;
 }
@@ -96,7 +96,7 @@ vec3 installedBiomeMaterial(vec3 original,vec3 q,vec3 delta,float pixel,float di
   col=mix(vec3(grey)*.5+vec3(.02,.025,.035),vec3(.80,.68,.44),lines*.7);
  }else{
   float fr=(lat+LIMIT)/ROW,rowF=min(floor(fr),${f(A.ROWS - 1)}),mid=(rowF+.5)*ROW-LIMIT;
-  float n=max(${f(A.MIN_COLUMNS)},floor(${f(A.EQUATOR_COLUMNS)}*cos(mid)+.5)),fc=(lon+ATLAS_TAU*.5)/ATLAS_TAU*n,colF=clamp(floor(fc),0.,n-1.);
+  float n=max(${f(A.MIN_COLUMNS)},floor(${f(A.EQUATOR_COLUMNS)}*cos(mid)+.5)),fc=fract(lon/ATLAS_TAU+.5)*n,colF=clamp(floor(fc),0.,n-1.);
   vec2 local=vec2(fc-colF,fr-rowF),p=local*2.-1.;
   vec4 P=texelFetch(uInstalledBiomes,ivec2(int(colF),int(rowF)),0),A=texelFetch(uInstalledBiomes,ivec2(int(colF),int(rowF)+${A.ROWS}),0);
   float detail=clamp(ROW/(pixel*60.)-.2,0.,1.);
@@ -112,6 +112,15 @@ vec3 installedBiomeMaterial(vec3 original,vec3 q,vec3 delta,float pixel,float di
    float edgeAA=max(.0000001,fwidth(radial));
    float coverage=smoothstep(-edgeAA,edgeAA,1.-radial);
    vec3 look=P.rgb;
+   vec4 district=bounds.w==1.?uWorksDistrict:uMeadowFields;
+   if(bounds.w>0. && district.w>0. && distanceKm<1200.){
+    vec2 uv=(district.xy+vec2(dot(delta,uAtlasLocalEast.xyz),dot(delta,uAtlasLocalNorth.xyz)))*district.w+.5;
+    if(all(greaterThan(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))){
+     float lod=clamp(log2(max(1.,128.*max(length(dFdx(uv)),length(dFdy(uv))))),0.,7.);
+     int lo=int(floor(lod)),row=int(district.z);
+     look=mix(surveyLevel(uv,lo,row),surveyLevel(uv,min(lo+1,7),row),fract(lod)).rgb;
+    }
+   }
    vec4 tile=bounds.w==1.?uWorksSurvey:uMeadowSurvey;
    if(bounds.w>0. && tile.w>0. && distanceKm<500.){
     vec2 en=tile.xy+vec2(dot(delta,uAtlasLocalEast.xyz),dot(delta,uAtlasLocalNorth.xyz));
@@ -119,7 +128,7 @@ vec3 installedBiomeMaterial(vec3 original,vec3 q,vec3 delta,float pixel,float di
     if(all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.)))){
      float level=clamp(log2(max(1.,max(length(dFdx(uv)),length(dFdy(uv)))*128.)),0.,7.);
      int lo=int(floor(level));
-     look=mix(surveyLevel(uv,lo,int(tile.z)),surveyLevel(uv,min(lo+1,7),int(tile.z)),fract(level));
+     look=mix(surveyLevel(uv,lo,int(tile.z)),surveyLevel(uv,min(lo+1,7),int(tile.z)),fract(level)).rgb;
     }
    }
    col=mix(mix(original,col,mapWeight),look,coverage);
@@ -130,6 +139,15 @@ vec3 installedBiomeMaterial(vec3 original,vec3 q,vec3 delta,float pixel,float di
   // Coverage is composited after native material, so close flight can see the same decks.
  }
  col=mix(original,col,ownerWeight);
+ if(uGroveSurvey.w>0. && distanceKm<2400.){
+  vec2 uv=.5+uGroveSurvey.w*(uGroveSurvey.xy+vec2(dot(delta,uAtlasLocalEast.xyz),dot(delta,uAtlasLocalNorth.xyz)));
+  if(all(greaterThan(uv,vec2(0.))) && all(lessThan(uv,vec2(1.)))){
+   float lod=clamp(log2(max(1.,max(length(dFdx(uv)),length(dFdy(uv)))*128.)),0.,7.);
+   int lo=int(floor(lod)),at=int(uGroveSurvey.z);
+   vec4 leaf=mix(surveyLevel(uv,lo,at),surveyLevel(uv,min(7,lo+1),at),fract(lod));
+   col=leaf.rgb+col*(1.-leaf.a);
+  }
+ }
  // A global unit vector at one AU carries kilometre-scale error. Local meshes own finer joints.
  float px=max(.001,max(pixel,1.e-7)*uAtlasRadiusKm),along=0.,edge=1e19;
  vec3 eastT=-sin(lon)*uAtlasRight+cos(lon)*uAtlasUp;
@@ -340,7 +358,37 @@ float visibleReceiverLight(int kind,vec3 d,vec3 q,float depth,int diskIndex){
 
     const [{chartFor},{farEdgeM,halfLengthM},apronRules,{surveyForestWalk}]=await Promise.all([import('./packs/kit/surface-route.js'),import('./packs/kit/border-profile.js'),import('./packs/border-transport/0.10.0/district.mjs'),import('./packs/super-jungle/1.0.0/forest-walk.mjs')]);
     const surveys=await readSurveys(),{project}=await import('./packs/kit/surface-route.js');
-    let surveyHomes=[],atlasPixels=null;
+    let surveyHomes=[],atlasPixels=null,groves=[],groveBand=null,worker=null,pending=null;
+    const groveCache=new Map(),groveRows=surveys.sites[0].levels.reduce((n,a)=>n+Math.ceil(a.length/(WIDTH*4)),0);
+    function requestGrove(grove,scene){
+      if(pending || groveCache.has(grove.key))return;
+      pending=grove.key;
+      worker??=new Worker(new URL('../../grove-coverage-worker.js',surveyBase));
+      worker.onmessage=({data})=>{
+        pending=null;
+        if(!groves.some(g=>g.key===data.key))return;
+        if(groveCache.size>=4)groveCache.delete(groveCache.keys().next().value);
+        groveCache.set(data.key,data.tile??null);
+        if(data.error)console.warn('Grove surface survey',data.error);
+        window.SphereApp.draw();
+      };
+      worker.postMessage({key:grove.key,state:scene,occurrence:grove.item.occurrence,district:border?.transport??null});
+    }
+    function uploadGrove(tile,row){
+      let pixels=tile.rgba,side=128;
+      while(side>=1){
+        const rows=Math.ceil(side*side/WIDTH),data=new Float32Array(rows*WIDTH*4);
+        for(let i=0;i<pixels.length;i++)data[i]=pixels[i]/255;
+        gl.texSubImage2D(gl.TEXTURE_2D,0,0,row,WIDTH,rows,gl.RGBA,gl.FLOAT,data);row+=rows;
+        if(side===1)break;
+        const half=side/2,next=new Uint8Array(half*half*4);
+        for(let j=0;j<half;j++)for(let i=0;i<half;i++)for(let k=0;k<4;k++){
+          const at=(2*j*side+2*i)*4+k;
+          next[(j*half+i)*4+k]=Math.round((pixels[at]+pixels[at+4]+pixels[at+side*4]+pixels[at+side*4+4])*.25);
+        }
+        pixels=next;side=half;
+      }
+    }
     let revision=0,mineralFrontage=[0,0,0,0],transportChart=[0,0,0,0],transportWidths=[0,0,0,0],borderChart=[0,0,0,0],borderSurvey=[0,0,0,0];
     let border=null;
     const districtUniforms=new WeakMap();
@@ -357,11 +405,14 @@ float visibleReceiverLight(int kind,vec3 d,vec3 q,float depth,int diskIndex){
       const started = performance.now(), items = library.placed().filter(item => Number.isInteger(item.plot) && !item.occurrence);
       const built = build(A, items, item => library.pack(item.packId)?.overview, new Set(library.underConstruction()),surveys.sites);
       surveyHomes=surveys.sites.map(site=>{
-        const item=items.find(i=>(i.packId??i.id)===site.id);
+        const item=items.find(i=>(i.packId??i.id)===(site.pack??site.id));
         return item?A.byId(item.plotId):null;
       });
       const placed=library.placed();border=placed.find(i=>i.transport);
       const d=border?.transport;
+      groves=placed.filter(i=>i.occurrence?.biome===1 && i.occurrence.tree).map(item=>({item,
+        key:JSON.stringify([library.world.key,item.occurrence,d?.origin.key,d?.sites.map(s=>[s.x,s.widthM])])}));
+      for(const k of groveCache.keys())if(!groves.some(g=>g.key===k))groveCache.delete(k);
       const forestItems=placed.filter(i=>i.occurrence?.biome===1&&i.occurrence.tree&&i.detailInstalled!==false);
       window.SphereGround?.setForestAtlas(forestItems,library.world?.params??{},
         item=>surveyForestWalk(window.SphereApp.getState(),item.occurrence,window,d));
@@ -384,7 +435,7 @@ float visibleReceiverLight(int kind,vec3 d,vec3 q,float depth,int diskIndex){
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       if(!atlasPixels){
-        const totalRows=built.height+surveys.rows;
+        const totalRows=built.height+surveys.rows+groveRows;
         atlasPixels=new Float32Array(WIDTH*totalRows*4);
         atlasPixels.set(built.data);
         let row=built.height;
@@ -425,12 +476,28 @@ float visibleReceiverLight(int kind,vec3 d,vec3 q,float depth,int diskIndex){
         const east=M.sub(M.mul(frame.up,Math.cos(lon)),M.mul(frame.right,Math.sin(lon)));
         const north=M.sub(M.mul(frame.axis,c),M.mul(M.add(M.mul(frame.right,Math.cos(lon)),M.mul(frame.up,Math.sin(lon))),Math.sin(lat)));
         for(let i=0;i<surveys.sites.length;i++){
-          const site=surveys.sites[i],home=surveyHomes[i],u=i===0?uniforms.uWorksSurvey:uniforms.uMeadowSurvey;
+          const site=surveys.sites[i],home=surveyHomes[i],u=uniforms[['uWorksSurvey','uMeadowSurvey','uWorksDistrict','uMeadowFields'][i]];
           const p=home && project(home,lat,lon,r*1000);
-          if(p && Math.hypot(p.eastM-site.center[0],p.northM-site.center[1])<500000)
+          if(p && Math.hypot(p.eastM-site.center[0],p.northM-site.center[1])<(site.spanM>2000?1200000:500000))
             gl.uniform4f(u,(p.eastM-site.center[0])*.001,(p.northM-site.center[1])*.001,A.ROWS*3+site.row,1000/site.spanM);
           else gl.uniform4f(u,0,0,0,0);
         }
+        let found=null;
+        for(const g of groves){
+          const o=g.item.occurrence,offset=project(o,lat,lon,r*1000);
+          const gap=Math.hypot(offset.eastM-o.tree.local.eastM,offset.northM-o.tree.local.northM);
+          if(gap<2400000 && (!found || gap<found.gap))found={g,offset,gap};
+        }
+        const groveTile=found && groveCache.get(found.g.key);
+        if(groveTile){
+          const base=A.ROWS*3+surveys.rows;
+          if(groveBand!==found.g.key){uploadGrove(groveTile,base);groveBand=found.g.key;}
+          gl.uniform4f(uniforms.uGroveSurvey,(found.offset.eastM-groveTile.center[0])*.001,(found.offset.northM-groveTile.center[1])*.001,base,1000/groveTile.spanM);
+        }else{
+          gl.uniform4f(uniforms.uGroveSurvey,0,0,0,0);
+          if(found && !pending && !groveCache.has(found.g.key))requestGrove(found.g,window.SphereApp.getState());
+        }
+        state.groveSummaries=groveCache.size;state.groveTriangles=groveTile?.triangles??0;
         const row=Math.round((lat+A.LIMIT)/A.ROW);
         const longitudeGap=(step,origin=0)=>{const n=(lon-origin)/step;return (n-Math.round(n))*step*c*r;};
         const rowGap=i=>longitudeGap(tau/A.columns(Math.max(0,Math.min(A.ROWS-1,i))),-Math.PI);
@@ -460,7 +527,7 @@ float visibleReceiverLight(int kind,vec3 d,vec3 q,float depth,int diskIndex){
         try { draw(); } finally { gl.uniform1i(uniforms.uInstalledBiomesOn,0); gl.activeTexture(gl.TEXTURE0 + UNIT); gl.bindTexture(gl.TEXTURE_2D, priorBinding); gl.activeTexture(priorActive); state.frames++; }
       },
       inspect: () => ({ ...state }),
-      dispose() { if (disposed) return; disposed = true; if (compiled && compiled!==shared) gl.deleteProgram(compiled.program); if (texture) gl.deleteTexture(texture); compiled = texture = null; }
+      dispose() { if (disposed) return; disposed = true; worker?.terminate(); groveCache.clear(); if (compiled && compiled!==shared) gl.deleteProgram(compiled.program); if (texture) gl.deleteTexture(texture); compiled = texture = null; }
     };
 
     // The normal bootstrap links the atlas into Main once. Standalone hosts can still supply the original shell.
