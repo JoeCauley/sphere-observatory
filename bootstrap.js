@@ -15,6 +15,7 @@ try{
  const query=new URLSearchParams(location.search),borderRoute=query.get('border'),bearing=query.get('freight');
  const roofTrip=['beyond','junction'].includes(borderRoute),wallTrip=borderRoute==='wall'||roofTrip,forestWalk=borderRoute==='forest',doorTrip=borderRoute==='doors'||forestWalk;
  const freightTrip=bearing==='along'||bearing==='across',crossing=query.get('crossing');
+ const projectorTrip=query.get('expedition')==='flight';
  const millTrip=query.get('mill')==='R1',apartmentTrip=query.get('apartment')==='1A';
  bar.max=roofTrip||doorTrip||crossing||millTrip||apartmentTrip?5:4;
  window.SphereBuild={version:'1.8.9',status:'unverified-local',release:false};
@@ -42,7 +43,11 @@ try{
   window.SphereApp.setBusy(true);window.sphereHabitatEngineReady=true;return;
  }
  let enterServiceApproach;
- if(query.get('grove')==='canopy'){
+ if(projectorTrip){
+   openingStep(3,'Surveying the rolling mill and the two projector landings.');
+   const {prepareProjectorFlight}=await import(new URL('studies/projector-flight.mjs',scriptBase));
+   enterServiceApproach=await prepareProjectorFlight(query);
+ }else if(query.get('grove')==='canopy'){
    openingStep(3,'Finding the root warren beside the fallen giant.');
    const {prepareCanopyWalk}=await import(new URL('studies/canopy-walk.mjs',scriptBase));
    enterServiceApproach=await prepareCanopyWalk();

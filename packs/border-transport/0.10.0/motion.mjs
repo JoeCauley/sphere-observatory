@@ -1,3 +1,4 @@
+import {commissioned,projector,deckHeight,projectorObstruction} from './projector.mjs';
 import {classes,freightAt,fits,releaseIn,generateStation} from './station.mjs';
 import {unproject,project} from '../../kit/surface-route.js';
 import {hallHalfM,linkHalfM,nearestSite,districtPoint,districtLocation,wallDistance,outsideDistrict,roofSlabM,freightSlabDepthM,facadeRib} from './district.mjs';
@@ -26,6 +27,10 @@ function deckAt(r,z){
 }
 // Ground support is evaluated from the same route vertices used to draw the deck.
 export function support(s,x,z,foot,group,step){
+  if(commissioned(s) && foot>s.roofM){
+    const deck=deckHeight(projector(s),x,z,foot,step);
+    if(deck!==null)return deck;
+  }
   const look=s.lookout;
   if(look && x>=look.west-group.body[0]/2 && x<=look.east && z>=look.near && z<=look.far && Math.abs(foot-look.y)<=step)return look.y;
   for(const r of s.routes){
@@ -109,10 +114,18 @@ export function recoverWallPose(d,p,group=walker,habitatPlot=null,verifiedPassag
   return closest?{...p,...closest}:{...p,altitudeM:site.roofM+roofSlabM+group.eye};
 }
 
+function hitsProjector(station,from,to,width=.28){
+  if(!commissioned(station))return false;
+  const site=projector(station);
+  if(Math.min(from.altitudeM,to.altitudeM)>site.y+site.upper+20 || Math.max(from.altitudeM,to.altitudeM)<site.y)return false;
+  const chart=p=>[p.eastM-station.address.chainageM,p.altitudeM,p.northM+station.widthM/2];
+  return projectorObstruction(site,chart(from),chart(to),width);
+}
 export function exteriorMoveAllowed(station,district,from,to){
   const dx=to.eastM-from.eastM,dz=to.northM-from.northM,dy=to.altitudeM-from.altitudeM;
   const distance=Math.hypot(dx,dz,dy);
   if(!distance)return true;
+  if(hitsProjector(station,from,to))return false;
   let travelled=0,p=from;
   while(travelled<distance){
     // Distance to the hall/link union bounds the next possible wall contact.
@@ -167,7 +180,7 @@ function allowed(s,d,p,next,group,time){
   const x=next.eastM-cx,z=next.northM+half,ox=p.eastM-cx,oz=p.northM+half;
   const foot=next.altitudeM-group.eye,head=foot+group.body[1],hw=group.body[0]/2,hl=group.body[2]/2;
   const oldFoot=p.altitudeM-group.eye,h=group.body[1];
-  if(freightObstruction(s,p,next,group))return false;
+  if(freightObstruction(s,p,next,group) || hitsProjector(s,p,next,hw))return false;
   if(foot>=s.roofM+roofSlabM-.01)return true;
   if(head>0 && intersects(Math.abs(oz-half),Math.abs(z-half),linkHalfM-hl,half+hl)){
     for(const wall of [-hallHalfM,hallHalfM])for(const side of [-1,1]){
@@ -248,7 +261,14 @@ export function move(s,d,pose,group,dx,dz,dy,time,rate=1){
   const roof=s.roofM+roofSlabM+group.eye;
   if(pose.mode==='flight' && Math.min(pose.altitudeM,pose.altitudeM+dy)>roof){
     const end={...pose,eastM:pose.eastM+dx,northM:pose.northM+dz,altitudeM:pose.altitudeM+dy};
-    if(!freightObstruction(s,pose,end,group))return {pose:end,blocked:''};
+    if(!freightObstruction(s,pose,end,group)){
+      if(hitsProjector(s,pose,end,group.body[0]/2))return {pose,blocked:'Optical assembly'};
+      if(dy<0 && commissioned(s)){
+        const height=deckHeight(projector(s),end.eastM-s.address.chainageM,end.northM+s.widthM/2,pose.altitudeM-group.eye,.001);
+        if(height!==null)end.altitudeM=Math.max(end.altitudeM,height+group.eye);
+      }
+      return {pose:end,blocked:''};
+    }
   }
   const steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dz),Math.abs(dy))/12));
   let p=pose,blocked='';
@@ -264,7 +284,9 @@ export function move(s,d,pose,group,dx,dz,dy,time,rate=1){
        foot<-.001 && foot+group.body[1]>-freightSlabDepthM+.001){blocked='Clearance limit';break;}
     const ground=support(s,x,z,foot,group,1+Math.hypot(dx,dz)/steps*.055);
     if(p.mode==='walk'){
-      if(foot>=top-.1){if(!interior)next.mode='flight';else next.altitudeM=top+group.eye;}
+      if(ground>top)next.altitudeM=ground+group.eye;
+      else if(foot>top+2 && interior){blocked='Deck edge';break;}
+      else if(foot>=top-.1){if(!interior)next.mode='flight';else next.altitudeM=top+group.eye;}
       else if(foot>ground+2 && ground<=0){blocked='Deck edge';break;}
       else next.altitudeM=ground+group.eye;
       const stop=s.laneHalfM+group.body[2]/2+50;

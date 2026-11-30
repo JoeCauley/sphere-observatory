@@ -1,3 +1,5 @@
+import {commissioned,projector,deckHeight,landing,contributions,meter} from './projector.mjs';
+import {advanceApproach} from '../../kit/approach-motion.mjs';
 import {borderEnvironment} from './environment.mjs';
 import {classes} from './station.mjs';
 import {districtFor} from './survey.mjs';
@@ -25,6 +27,17 @@ const hand=rightSign(district);
 const storage=library?.saveStorage(world)??localStorage,fileBacked=library?.persistence==='file';
 const qs=new URLSearchParams(location.search),arrival=qs.get('arrival')==='air';
 const stage=host?.SphereStageFrame;
+const bayRequest=qs.has('projector')?Number(qs.get('projector')):null;
+const opticsEnabled=!(new URLSearchParams((host??window).location.search).get('projection')==='off');
+function projectorReading(){
+  if(!station || !pose || !commissioned(station))return null;
+  const p=projector(station),eye=[pose.eastM-site.x,pose.altitudeM,pose.northM+station.widthM/2];
+  const cp=Math.cos(pose.pitch),ray=[Math.sin(pose.yaw)*cp,Math.sin(pose.pitch),Math.cos(pose.yaw)*cp];
+  return {key:p.key,span:p.span,lower:p.y+p.lower,upper:p.y+p.upper,
+    support:deckHeight(p,eye[0],eye[2],eye[1]-group.eye,.22),
+    field:opticsEnabled?contributions(p,eye,ray):{heads:[0,0],coverage:0},
+    calibration:opticsEnabled?meter(p,eye).heads:[0,0]};
+}
 const view=makeView(canvas,{capture:false,cavityBackdrop:!!host,district,land:s=>stage?.stationLand?.(district,s),
   habitats:s=>stage?.stationHabitats?.(district,s),pictureDestination:stage?.stationMeadowBridge,invalidatePictures:()=>{paint=null;},
   createHabitat:stage ? (gl,link)=>makeFrontageWindow(gl,link,host,installation,()=>{paint=null;}) : null,
@@ -108,7 +121,7 @@ function toggleMode(){
     const x=pose.eastM-site.x,z=pose.northM+station.widthM/2,foot=pose.altitudeM-group.eye;
     const top=station.roofM+roofSlabM,roof=outsideDistrict(district,pose.eastM,pose.northM)<=0 &&
       !inFreightOpening(x,pose.northM,group.body[0]/2,group.body[2]/2) && foot>=top-.05;
-    const floor=roof?top:support(station,x,z,foot,group,5);
+    const floor=(commissioned(station)?deckHeight(projector(station),x,z,foot,5):null)??(roof?top:support(station,x,z,foot,group,5));
     if(Math.abs(foot-floor)<5)accept({...pose,mode:'walk',altitudeM:floor+group.eye});
     else message='Descend to within 5 m of a floor to walk';
   }
@@ -186,6 +199,13 @@ function updateScript(dt){
     return;
   }
   const {start,end}=script;
+  if(script.optical){
+    const part=advanceApproach(script,dt);
+    pose={...end,mode:'flight'};
+    for(const k of ['eastM','northM','altitudeM','yaw','pitch'])pose[k]=start[k]+(end[k]-start[k])*part.pos;
+    if(part.done){pose={...end};checkpoint(pose);save();settle('arrived');}
+    return;
+  }
   if(script.duration===undefined){
     script.from=altitudeMark(start.altitudeM);script.to=altitudeMark(end.altitudeM);
     script.duration=Math.max(2,Math.abs(script.to-script.from)*1.7);
@@ -346,27 +366,29 @@ window.SphereBiome={id,version,contract:'sphere-biome/1',ready,arrived,begin,asc
         mouth.depth>reach || mouth.depth < -apronRunM))return null;
     return stage?.stationFrontages(district,station,mouth.route)[mouth.side];
   },
-  inspect:()=>({frames,draws,veil:0,scripted:!!script,held,station:station?.address.key,layout:station?.layout,locked:record?.locked??false,
+  inspect:()=>({frames,draws,projector:projectorReading(),veil:0,scripted:!!script,held,station:station?.address.key,layout:station?.layout,locked:record?.locked??false,
     bridge:view.bridge,habitatWindow:view.habitatWindow,
     maintenance:valveFace()?{face:valveFace(),...view.drains.read(valveFace(),Date.now()/1000)}:null,
     wall:view.wall,geometryBytes:view.geometryBytes,group:group.id,time,uploads:view.uploads,residentStations:previews.size,pace:Number(el('pace').value),blocked:message,error:issue})};
 async function start(){
   const initial=entry?.geographic&&finite(entry.pose)?entry.pose:saved?.pose;
-  const s=nearestSite(district,arrival?0:initial?.eastM??0);adopt(s,await resident(s));
+  const requested=bayRequest===null?null:district.sites.find(site=>site.bay===bayRequest && commissioned(site));
+  const s=requested??nearestSite(district,arrival?0:initial?.eastM??0);adopt(s,await resident(s));
   const verified=entry?.geographic ? entry.verifiedPassage===true : saved?.verifiedPassage===true;
-  pose=initial?recoverWallPose(district,{...initial},group,null,verified):boardingPose(station,group);
+  pose=requested && !arrival?landing(station,qs.get('deck')==='upper'):initial?recoverWallPose(district,{...initial},group,null,verified):boardingPose(station,group);
   if(pose.mode==='walk' && pose.altitudeM>=station.roofM+roofSlabM+group.eye-.1 &&
      inFreightOpening(pose.eastM-site.x,pose.northM,group.body[0]/2,group.body[2]/2))pose.mode='flight';
   checkpoint(pose);
   if(arrival && saved)manual.group=saved.group??classes[0].id;
   if(arrival){
     const pad=boardingPose(station,group);
-    const end={...pad,northM:pad.northM-7.5,mode:'flight',altitudeM:group.eye+2,pitch:0};
+    const end=requested?{...landing(station),mode:'flight'}:{...pad,northM:pad.northM-7.5,mode:'flight',altitudeM:group.eye+2,pitch:0};
     const route=stationMouth(station,pad.eastM-site.x,pad.northM+station.widthM/2).route;
     const face=stage?.stationFrontages(district,station,route)[0];
-    const city=!!face?.exterior && library?.entry(face.instanceId)?.packId==='sideways-city';
+    const city=!requested && !!face?.exterior && library?.entry(face.instanceId)?.packId==='sideways-city';
     const start=approach(end,Number(qs.get('fromM'))||farM,city);
-    pose={...start};script={start,end,city,elapsed:0,arrival:true};
+    if(requested){start.northM=end.northM-6200;start.yaw=0;start.pitch=-Math.atan2(start.altitudeM-end.altitudeM,6200);}
+    pose={...start};script={start,end,city,elapsed:0,arrival:true,optical:!!requested,from:start,to:end};
   }else arrivalDone('arrived');
   raf=requestAnimationFrame(frame);
 }

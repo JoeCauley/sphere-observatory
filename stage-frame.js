@@ -239,9 +239,9 @@
       const pick = document.createElement('select'), fly = document.createElement('button');
       pick.setAttribute('aria-label', 'Destination biome');
       Object.assign(pick.style,{width:'auto',maxWidth:'min(32vw,13rem)',minWidth:'0'});
-      for (const other of others) { const option = document.createElement('option'); option.value = other.item.id; option.textContent = other.scene.name; pick.append(option); }
+      for (const other of others) { const option = document.createElement('option'); option.value = other.key??other.item.id; option.textContent = other.scene.name; pick.append(option); }
       fly.textContent = 'Fly there'; fly.className = 'secondary';
-      fly.onclick = () => { const other = others.find(o => o.item.id === pick.value); if (other) flyTo(other); };
+      fly.onclick = () => { const other = others.find(o => (o.key??o.item.id) === pick.value); if (other) flyTo(other); };
       bar.append(pick, fly);
     }
     if (window.SphereStageSound) {   // flight sounds on or off; remembered
@@ -1073,7 +1073,17 @@
   /* ---- Flight: lift off here, cross the Sphere, arrive above there ---- */
 
   function destinations(fromId) {
-    return (library()?.locations() ?? []).filter(item => item.id !== fromId).map(item => ({ item, scene: sceneOf(item) })).filter(d => d.scene);
+    const lib=library(),items=(lib?.locations()??[]).filter(item=>item.id!==fromId);
+    const available=items.map(item=>({item,scene:sceneOf(item)})).filter(d=>d.scene);
+    const border=lib?.entry('border-transport');
+    if(border?.transport?.origin?.plots?.join('/')==='r10c0/r10c1'){
+      for(const bay of [0,1])if(border.transport.sites.some(s=>s.bay===bay))
+        available.push({key:'projector-'+bay,item:border,query:'&projector='+bay,scene:{...sceneOf(border),name:'Bay '+bay+' · Duck Blind projector'}});
+    }
+    const mill=lib?.entry('infinite-industry');
+    if(mill && fromId!==mill.id && lib.world.key==='sphere-ed6a59ab491a9a08' && mill.plotId==='r7c21')
+      available.push({key:'rolling-mill',item:mill,query:'&mill=R1',scene:{...sceneOf(mill),name:'R1 · Rolling mill'}});
+    return available;
   }
 
   // A scene closed in mid-air would save "current place" up there. Put it back
@@ -1394,7 +1404,7 @@
       let glide = null;
       if (target.scene.glide) try { glide = await prepareGlide(target.scene); } catch (error) { console.warn('Stage frame: glide unavailable', error); }
       const byContract = target.scene.contract;
-      mountFrame(target.item.id, glide ? '' : byContract ? arrivalQuery(target.scene) : target.scene.flightArrival);
+      mountFrame(target.item.id, glide ? '' : byContract ? arrivalQuery(target.scene)+(target.query??'') : target.scene.flightArrival);
       const arriving = current;
       if (!arriving) throw Error('The destination frame could not be opened.');
       const loading = settled(arriving, target.scene, 20000);

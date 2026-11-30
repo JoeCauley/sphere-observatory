@@ -22,6 +22,9 @@ const atlasPanel=document.createElement('details');
 atlasPanel.id='atlasPlaces';
 atlasPanel.innerHTML='<summary>Atlas places</summary><label class="field">Place name<input id="atlasPlaceName" maxlength="70" placeholder="e.g. Freight hall overlook"></label><button id="atlasMarkHere" type="button">Mark this place</button><div id="atlasPlaceList" class="bookmarks"></div><p id="atlasPlaceStatus" class="micro" role="status"></p>';
 exact.before(atlasPanel);
+const expedition=document.createElement('a');
+expedition.href='?expedition=flight';expedition.textContent='Fly from the R1 rolling mill to the Bay 0 projector';
+atlasPanel.insertBefore(expedition,atlasPanel.querySelector('label'));
 atlasPanel.insertAdjacentHTML('beforeend','<button id="pilotTrace" class="secondary" type="button">Record flight or walk</button><p id="pilotTraceStatus" class="micro" role="status">Save camera poses and scene changes for replay.</p>');
 $('pilotTrace').onclick=async()=>{
  const button=$('pilotTrace'),status=$('pilotTraceStatus');

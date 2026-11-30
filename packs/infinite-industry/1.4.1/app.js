@@ -6,6 +6,7 @@ import {initialState,saveState,parseState,address,interact,canInteract,approachP
 import {IndustryRenderer} from './renderer.js';
 import {walkingContent} from './plant.js';
 import {transfer,transferPlace,barAt} from './transfer.js';
+import {millPlace} from './mill-site.js';
 import {connectMill} from './mill-panel.js';
 import {roofAbove, escapeFromCover} from './ascent.js';
 import {createVeil,veilAt} from '../../kit/veil.js';
@@ -57,7 +58,7 @@ export function mountPack(host){
   p.altitudeM=sc.braking?sc.from.altitudeM+(sc.to.altitudeM-sc.from.altitudeM)*ea:DATUM_M+heightAt(sc.from.altitudeM-DATUM_M,sc.to.altitudeM-DATUM_M,ea);p.mode='flight';
   if(over){if(sc.next){script=sc.next();return;}script=null;held=sc.keep;sc.done(sc.result);}}
  if(arrival==='air'){   // from the air: optionally from the middle of its own blind, optionally held until begin()
-  const q=entryURL.searchParams,arg=q.get('fromM'),viaBlind=arg==='blind',fromH=viaBlind?(AIR.blind.baseM+AIR.blind.topM)/2:Math.max(2400,Number(arg)||2400),to=approachPose(facility),keep={...state.pose};
+  const q=entryURL.searchParams,arg=q.get('fromM'),viaBlind=arg==='blind',fromH=viaBlind?(AIR.blind.baseM+AIR.blind.topM)/2:Math.max(2400,Number(arg)||2400),to=q.get('mill')==='R1'?{...millPlace(),altitudeM:DATUM_M+3.2,mode:'flight'}:approachPose(facility),keep={...state.pose};
   const from={...to,eastM:to.eastM-Math.sin(to.yaw)*1500,northM:to.northM+Math.cos(to.yaw)*1500,altitudeM:DATUM_M+fromH,pitch:-1.5,yaw:to.yaw-1.6};
   const shape=viaBlind?arrivalShape(fromH,to.altitudeM-DATUM_M,AIR.blind):null;
   state.pose={...from};script={from,to,keep,t:0,seconds:15,done:r=>{status('Arrived above the water works · Q descends, F lands.');resolveArrived(r);},result:'arrived',braking:!!stage,interruptible:!!stage,shape,held:q.get('hold')==='1'};
