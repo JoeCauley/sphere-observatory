@@ -176,7 +176,7 @@ async function stationaryArrival() {
     await page.waitForFunction(id => !SphereStageFrame.flying && SphereStageFrame.lastArrival?.to === id &&
       SphereStageFrame.lastArrival.status === 'arrived', destination, {timeout: 180000});
     const approach = await page.evaluate(() => window.cityApproach);
-    assert(approach.firstDrawM > 20000, 'The City starts drawing in its ordinary regional handoff');
+    assert(approach.firstDrawM > 20000, 'The City must already be drawing at 20 km. First draw was '+approach.firstDrawM+' m');
     // Pitches in degrees from a direct 1A-to-City flight, matched by eye height.
     for (const [metre, degrees] of [[20000,-57], [12000,-54], [8000,-51], [4000,-46], [1000,-37]]) {
       const sample = approach.overhead[metre];

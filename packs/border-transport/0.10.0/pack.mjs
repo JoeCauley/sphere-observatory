@@ -171,12 +171,17 @@ const cityAir=atmosphere('city-thin'),stationFocal=airRules?.focal??1.428148;
 const travelLens=entry?.horizontalFov??(bayRequest!==null||entry?.geographic?host?.SphereApp?.getState().fov:null);
 function joinsSurface(){
   if(!host || !station || !pose)return false;
+  // Date Line's authored City exterior renders the streets behind the steel
+  // throughout this approach. Handing those rays to the distant shell
+  // would remove the streets until the pilot reached the service door.
+  if(script?.city)return false;
   const above=pose.altitudeM>=station.roofM+roofSlabM;
   return above || borderEnvironment(district,station,pose).air==='vacuum';
 }
 function flightFocal(){
+  if(script?.city)return cityAir.focal+(stationFocal-cityAir.focal)*layerWeight(18,145,pose.altitudeM);
   if(travelLens && canvas.clientWidth && canvas.clientHeight)return (canvas.clientWidth/canvas.clientHeight)/Math.tan(travelLens*Math.PI/360);
-  return script?.city?cityAir.focal+(stationFocal-cityAir.focal)*layerWeight(18,145,pose.altitudeM):stationFocal;
+  return stationFocal;
 }
 const nearScale=32,nearMark=Math.log1p(nearM/nearScale),farMark=nearMark+1.25;
 function altitudeMark(h){
@@ -370,7 +375,7 @@ function frame(now){
     const camera=size?{width,height,focal:flightFocal()}:{focal:flightFocal()};
     // The open roof and freight well see the shell above the district horizon.
     if(vacuum)Object.assign(camera,{vacuum:true,groundWeight:1,airWeight:0});
-    if(entry?.horizontalFov && height>0)camera.focal=width/height/Math.tan(entry.horizontalFov*Math.PI/360);
+    if(entry?.horizontalFov && height>0 && !script?.city)camera.focal=width/height/Math.tan(entry.horizontalFov*Math.PI/360);
     camera.air=air;camera.surveySolids=joinsSurface();
     view.draw(station,[pose.eastM-site.x,pose.altitudeM,pose.northM+station.widthM/2],air.pose.yaw,air.pose.pitch,time,false,direct,camera);
     stage?.presentCamera?.(window,air.pose,canvas.width/canvas.height,camera.focal??1.428148);

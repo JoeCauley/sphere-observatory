@@ -15,4 +15,8 @@ An earlier candidate lost the exterior entirely for 15.66 s. The corrected fligh
 
 The lower grating at Bay 0 supports a walker at an eye height of 1,786.50 m in the station chart. The upper grating supports 1,794.90 m. Both marks restored onto the recorded floor in a fresh server and browser. At the R1 extraction hood, the field pilot crossed the same downwind plume three times. On the exposed station roof the sampled density, local extinction and aerodynamic response were all zero under the heads and above them.
 
-The repository includes the surface-survey baker, the source geometry for each installed location and the browser regression that samples five actual poses on the projector approach. Run `npm ci`, `npm test`, and `npm run test:border:stations` to exercise those checks locally. The border browser suite uses Chromium.
+On the return to the cavity, a cold regional renderer briefly exposed the pale Atlas footprint beneath the Bay 0 roof. At matched camera poses, the largest adjacent-picture change around the handoff was 62.87 levels out of 255. Preparing the surveyed steel during ascent reduced it to 0.089 levels. The three columns show the same part of the climb before, during and after the handoff.
+
+![Comparing the same Bay 0 roof before and after preparing its receiving renderer](../../examples/flight/roof-return.jpg)
+
+The repository includes the surface-survey baker, the source geometry for each installed location and browser regressions for five poses on the projector approach and the composed pictures on departure. Run `npm ci`, `npm test`, and `npm run test:border:stations` to exercise those checks locally. The border browser suite uses Chromium.
