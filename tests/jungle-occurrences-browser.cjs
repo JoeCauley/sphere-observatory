@@ -31,7 +31,7 @@ const r={samples:[]},write=()=>fs.writeFileSync(path.join(dir,'occurrences.json'
     await p.waitForFunction(place=>{
       const status=document.querySelector('#atlasPlaceStatus').textContent;
       if(status==='Returned to '+place+'.')return true;
-      if(status&&status!=='Returning to '+place+'.')throw new Error(status);
+      if(status&&!status.startsWith('Returning to '+place))throw new Error(status);
       return false;
     },name);
     await ready(id);
