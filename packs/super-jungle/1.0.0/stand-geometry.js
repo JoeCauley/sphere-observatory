@@ -90,13 +90,16 @@ function emit(mesh,frame,state,stand,bounds,walking,height,props){
       const x=Math.cos(a)*r*spread,z=Math.sin(a)*r*spread,y=h*(.6+.15*k);
       if(walking&&!native)tube(at(.2,y-h*.15,.4),at(x,y,z),.53,.21,bark,4);
       const green=t.tint??.44;
+      const solid=mesh.triangles.length;
       crown(at,x,y,z,r*(.68+.08*k),a,[.056+.026*green+.009*k,.155+.067*green+.022*k,.063+.025*green]);
+      if(native && walking)mesh.triangles.length=solid;
     }
     props.push(t.id);
   }
   // The old buttress already owns a detailed native mesh. Only its distant outline is needed here.
   if(!walking)tree(stand.buttress,true);
-  for(const t of stand.trees)tree(t);
+  for(const t of stand.trees)tree(t,stand.network?.hosts.some(host=>host.id===t.id));
+  root.SphereCanopyGeometry?.emit(mesh,frame,state,stand,bounds,walking,height,props);
   if(walking)for(const fan of stand.ferns){
     if(!owns(local(fan.q)))continue;
     const at=geometry(fan.q),scale=fan.sizeM,soft=mesh.triangles.length;

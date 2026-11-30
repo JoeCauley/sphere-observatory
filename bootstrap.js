@@ -4,7 +4,7 @@
 const scriptBase=new URL('.',document.currentScript.src);
 const overlay=document.getElementById('sceneLoading'),bar=document.getElementById('loadingProgress'),status=document.getElementById('loadingStatus');
 function openingStep(done,text){bar.value=done;bar.setAttribute('aria-valuetext',done+' of '+bar.max+' steps complete');status.textContent=text;}
-const scripts=['world-address','world-topology','meadow-wind','math','vegetation-revisions','vegetation-memory','vegetation-service','vegetation-selection','vegetation-gpu','collection','biomes','hero-textures','world-palette','biome-packs','world','watershed-network','field-sites','legacy-role-adapter','watershed-province','world-geography','watershed-neighbourhood','packs/super-jungle/1.0.0/stand-geometry','packs/violet-labyrinth/1.0.0/forest','meadow-ecology','edge-stream','shade-edges','ground-chunks','meadow-support','edge-streaming','inspection-camera','wreckage','flight','surface-walk','travel-control','places','survey','shaders','shader-sections','collection-shader','biome-shader','world-shader','neighbourhood-shader','asset-plan','world-textures','wound-textures','surface-lighting','silhouette-aa','station-shader-performance','habitat-landscape','violet-landscape','preview-light','meadow-canopy','geometry-renderer','instanced-environment','grass-stream','vegetation-worker-pool','meadow-blocks','meadow-provider','vegetation-lifecycle','meadow-field','meadow-benchmark','local-shadows','volume','atmosphere','panorama','renderer','preview-quality','simulation-timing','app','travel-transaction','location-identity','navigation-history','enhancements','collection-ui','biome-ui','ui-layout','surface-arrival','pointer-navigation','evolution-ui','watershed-ui','flight-console','places-ui','integration-ui','session-state','loading-screen'];
+const scripts=['world-address','world-topology','meadow-wind','math','vegetation-revisions','vegetation-memory','vegetation-service','vegetation-selection','vegetation-gpu','collection','biomes','hero-textures','world-palette','biome-packs','world','watershed-network','field-sites','legacy-role-adapter','watershed-province','world-geography','watershed-neighbourhood','packs/super-jungle/1.0.0/canopy-geometry','packs/super-jungle/1.0.0/stand-geometry','packs/violet-labyrinth/1.0.0/forest','meadow-ecology','edge-stream','shade-edges','ground-chunks','meadow-support','edge-streaming','inspection-camera','wreckage','flight','surface-walk','travel-control','places','survey','shaders','shader-sections','collection-shader','biome-shader','world-shader','neighbourhood-shader','asset-plan','world-textures','wound-textures','surface-lighting','silhouette-aa','station-shader-performance','habitat-landscape','violet-landscape','preview-light','meadow-canopy','geometry-renderer','instanced-environment','grass-stream','vegetation-worker-pool','meadow-blocks','meadow-provider','vegetation-lifecycle','meadow-field','meadow-benchmark','local-shadows','volume','atmosphere','panorama','renderer','preview-quality','simulation-timing','app','travel-transaction','location-identity','navigation-history','enhancements','collection-ui','biome-ui','ui-layout','surface-arrival','pointer-navigation','evolution-ui','watershed-ui','flight-console','places-ui','integration-ui','session-state','loading-screen'];
 scripts.splice(scripts.indexOf('places'),0,'pack-library');
 scripts.splice(scripts.indexOf('app'),0,'industry-production');
 // The original biome service is opt-in (add ?service to the address). Installs are
@@ -42,7 +42,11 @@ try{
   window.SphereApp.setBusy(true);window.sphereHabitatEngineReady=true;return;
  }
  let enterServiceApproach;
- if(apartmentTrip){
+ if(query.get('grove')==='canopy'){
+   openingStep(3,'Finding the root warren beside the fallen giant.');
+   const {prepareCanopyWalk}=await import(new URL('studies/canopy-walk.mjs',scriptBase));
+   enterServiceApproach=await prepareCanopyWalk();
+  }else if(apartmentTrip){
   openingStep(3,'Finding 27 Orchard Street.');
   const {prepareApartmentVisit}=await import(new URL('studies/new-york-first-apartment.mjs',scriptBase));
   enterServiceApproach=await prepareApartmentVisit();

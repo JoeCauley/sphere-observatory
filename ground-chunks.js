@@ -4,6 +4,7 @@
 (function(root){
 'use strict';const M=root.SphereMath,W=root.SphereWorld,S=root.SphereSites,C=root.SphereCollection,A=root.SphereWorldAddress,T=root.SphereWorldTopology,G=root.SphereGeography;
 if(typeof module!=='undefined'&&module.exports&&!root.SphereVioletForest)require('./packs/violet-labyrinth/1.0.0/forest.js');
+if(typeof module!=='undefined'&&module.exports&&!root.SphereCanopyGeometry)require('./packs/super-jungle/1.0.0/canopy-geometry.js');
 if(typeof module!=='undefined'&&module.exports&&!root.SphereJungleStand)require('./packs/super-jungle/1.0.0/stand-geometry.js');
 let forestAtlas=null;
 function setForestAtlas(records,parameters,resolve){
