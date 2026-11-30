@@ -5,15 +5,16 @@
 function bounds(mesh){const b=mesh.bvh;if(!b)return null;const centre=b.min.map((x,i)=>(x+b.max[i])*.5),half=b.min.map((x,i)=>(b.max[i]-x)*.5);return {centre:mesh.world(centre),half};}
 function makePlan(s,groups,resolution=1024){
  if(!groups.length)return null;
- const ray=norm(s.position),basis=M.basis(ray),right=basis.r,up=basis.u;
+ const stand=s.siteId==='biome-1'&&s.siteAnchor&&root.SphereGround?.forestStand(s),close=stand?.network&&len(sub(s.position,mul(stand.fallen.direction,s.radius)))<.23;
+ const ray=close?stand.chart.origin:norm(s.position),basis=M.basis(ray),right=basis.r,up=basis.u;
  const items=groups.map(mesh=>({mesh,bound:bounds(mesh)})).filter(x=>x.bound);if(!items.length)return null;
  let nearest=Infinity;for(const {mesh}of items){const p=mesh.local(s.position),b=mesh.bvh;nearest=Math.min(nearest,Math.hypot(...p.map((v,i)=>Math.max(b.min[i]-v,0,v-b.max[i]))));}
  if(nearest>300)return null;
  // Powers of two hold texel density steady during ordinary flight.
- const near=2**Math.ceil(Math.log2(M.clamp(nearest*.8,.5,32))),far=near*8;
- const depth=Math.max(far*2,s.shellThickness+4),axes=[right,up,ray],cascades=[];
+ const near=close?.055:2**Math.ceil(Math.log2(M.clamp(nearest*.8,.5,32))),far=close?.19:near*8;
+ const depth=close?.43:Math.max(far*2,s.shellThickness+4),axes=[right,up,ray],cascades=[];
  for(const extent of [near,far]){
-  const target=add(s.position,mul(norm(s.forward),Math.min(nearest+extent*.25,extent*.65))),texel=extent*2/resolution;
+  const target=close?add(mul(stand.chart.origin,s.radius-.018),add(mul(stand.chart.east,stand.network.bank[0]*.001),mul(stand.chart.north,stand.network.bank[1]*.001))):add(s.position,mul(norm(s.forward),Math.min(nearest+extent*.25,extent*.65))),texel=extent*2/resolution;
   const xyz=axes.map((axis,i)=>i<2?Math.round(dot(target,axis)/texel)*texel:dot(target,axis));
   const centre=axes.reduce((p,axis,i)=>add(p,mul(axis,xyz[i])),[0,0,0]);
   const casters=items.filter(({mesh,bound})=>{const d=sub(bound.centre,centre);return axes.every((axis,i)=>Math.abs(dot(d,axis))<= (i===2?depth:extent)+mesh.basis.reduce((a,b,j)=>a+Math.abs(dot(b,axis))*bound.half[j],0));}).map(x=>x.mesh);

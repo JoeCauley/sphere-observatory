@@ -7,6 +7,8 @@ export const at=(d,s)=>[x+d*axis[0]-(s-12.4)*axis[1],z+d*axis[1]+(s-12.4)*axis[0
 export const rackD=[6.45,9.15],stackD=-4.45,standD=.55,mandrelD=3.65;
 const deskD=2.6,deskS=4.8;
 export const origin=at(0,0),panel=at(deskD,deskS);
+// The extraction hood carries the forming stand's cooling exhaust to this outlet.
+export const vent=Object.freeze({d:1.45,s:-3.6,height:8.7,position:at(1.45,-3.6)});
 export function millPlace(){
   const [eastM,northM]=at(1.32,8.15);
   return {eastM,northM,altitudeM:1.7,yaw:Math.atan2(axis[1],axis[0])+Math.atan2(.40,8.15),pitch:.042,mode:'walk'};
@@ -47,6 +49,10 @@ export function addMillSolids(hex,add){
   for(const y of [1.02,2.05])tube(standD,y,-1.5,standD,y,1.50,.46,rim);
   tube(standD,4.20,-1.43,standD,4.20,1.43,.24,iron);
   for(const d of [standD-.63,standD+.63]){tube(d,4.07,0,d,4.78,0,.27,enamel);tube(d,4.73,0,d,4.86,0,.32,rim);}
+  box(standD,4.96,-.18,1.37,.13,1.78,iron);
+  tube(standD,5.18,-.2,vent.d,5.18,vent.s,.35,rim);
+  tube(vent.d,5.16,vent.s,vent.d,vent.height,vent.s,.39,iron);
+  for(const h of [5.25,6.86,8.54])tube(vent.d,h,vent.s,vent.d,h+.12,vent.s,.46,rim);
   // Enamel R1 sign faces the operator. Strokes are physical paint on the plate.
   box(standD,3.87,1.83,.83,.36,.035,oil);
   const stroke=(u,v,uu,vv)=>tube(standD+u,3.87+v,1.878,standD+uu,3.87+vv,1.878,.044,ivory,{soft:true});

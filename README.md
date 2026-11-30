@@ -1,10 +1,10 @@
 # The Sphere Observatory
 
-From the open cavity of a Dyson sphere, the inhabited surface curves overhead. Descend beneath the **Duck Blind** and a projected sky takes its place. At 27 Orchard Street you can move a dining chair, take a flight to the other side of the world, and come back to find the chair where you left it.
+At the R1 rolling mill, look up past the extraction hood and choose **Bay 0 · Duck Blind projector** in the destination picker. The flight crosses the cavity to the wall between Infinite Meadow and Super Jungle. Two optical heads stand over a service deck. Walk behind the heads and up the stair to see where the projected sky ends.
 
-**Version 1.8.9** follows that trip through Date Line Exchange. The amber V marks a service door. The Sideways City lies outside one face of the station, and Rustwater Marsh lies outside the other. Between them is a 48 km freight gallery you can cross on foot.
+**Version 1.9.0** also includes the two Super Jungle groves, the Orchard Street apartment, Date Line Exchange and the working R1 mill. The service cards include the ordinary routes, both projector addresses, the return to the mill and the controls for saving a landing. [Flight route card](docs/releases/flight-route.md)
 
-![The amber V points down to the human-scale service door, photographed from 285 metres down the City street](examples/date-line/date-line-service.png)
+![The service stair and cooling circuit on the Meadow side of Bay 0](examples/flight/bay0-service.jpg)
 
 ## Run it
 

@@ -57,9 +57,9 @@ function woundGround(mesh,s){
   // Snap to the canonical rim without changing the sampled terrain elevation.
   const v=mesh.local(mul(W.boundaryPoint(near.index,t),M.length(world)));parameters.set(v,t);intersections.set(key,v);return v;
  }
- function triangle(a,b,c,id){
+ function triangle(a,b,c,id,tint=[1,1,1]){
   const input=[a,b,c],out=[];for(let i=0;i<3;i++){const p=input[i],q=input[(i+1)%3],inside=margin(p)>=0,next=margin(q)>=0;if(inside)out.push(p);if(inside!==next)out.push(intersection(p,q));}
-  for(let i=1;i+1<out.length;i++)mesh.tri(out[0],out[i],out[i+1],[1,1,1],id);
+  for(let i=1;i+1<out.length;i++)mesh.tri(out[0],out[i],out[i+1],tint,id);
   for(let i=0;i<out.length;i++){const a=out[i],b=out[(i+1)%out.length];if(parameters.has(a)&&parameters.has(b)&&M.length(sub(a,b))>1e-9)segments.push([a,b]);}
  }
  function finish(){

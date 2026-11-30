@@ -64,7 +64,7 @@
   "budgets": {
     "residentInstances": 1,
     "gpuBufferBytes": 201326592,
-    "gpuTextureBytes": 0,
+    "gpuTextureBytes": 67108864,
     "stageCells": 4,
     "sourceBytes": 2097152
   },
@@ -72,8 +72,8 @@
   "assets": [
     {
       "path": "app.js",
-      "bytes": 26989,
-      "sha256": "a4e053fb6fff3d7e8f3b703699bd5408bda701d13597a4d6623b99bff3876077"
+      "bytes": 28953,
+      "sha256": "0875bba5158cb67beab95314e9ccbf8d461c8bc0d2994fc4632911f6726ef49f"
     },
     {
       "path": "ascent.js",
@@ -87,8 +87,8 @@
     },
     {
       "path": "entry.js",
-      "bytes": 1839,
-      "sha256": "d88aceb222097af3eef6e7a723a4bad964ca2f6b40a0c2b782af9dd67e20746a"
+      "bytes": 1870,
+      "sha256": "986be49606a7bd0850f2c0a71179910f0dc6021aa66aa6cbb6f30a2af2217ef8"
     },
     {
       "path": "facility.js",
@@ -97,13 +97,13 @@
     },
     {
       "path": "field-shaders.js",
-      "bytes": 9289,
-      "sha256": "8d212f90a492ece9f7013b9d98e15fee31305af67304d2e5057da2165009c4aa"
+      "bytes": 10118,
+      "sha256": "7f89deab11dfc51746f8a3abc60a0fb535b22ead38e006a5b4f7695e0f9b529f"
     },
     {
       "path": "field-view.js",
-      "bytes": 16730,
-      "sha256": "8e5d8326d59abbd20dbe2d79d69aa65d42721afc91e602d159f66694121894b5"
+      "bytes": 17346,
+      "sha256": "0c5902cb8a7d2ba1c27a08edb95c11fe3b5cd29b272c6c5537eb9fcb649c06d6"
     },
     {
       "path": "geometry.js",
@@ -122,8 +122,8 @@
     },
     {
       "path": "mill-site.js",
-      "bytes": 5494,
-      "sha256": "0792487edab0d2d18d520dd228f2dac8bfbcd861239e3d77bf0d2364e1c3ca72"
+      "bytes": 5905,
+      "sha256": "393e5dc934aa43d757770336638471c094ca57304d22acbccc0b73678d1dfd1d"
     },
     {
       "path": "mill-view.js",
@@ -152,8 +152,8 @@
     },
     {
       "path": "renderer.js",
-      "bytes": 7696,
-      "sha256": "17b41dc0a41cae62c10d770872fa20cc58e209894a9c32c438112f5b3f634eb8"
+      "bytes": 10107,
+      "sha256": "6f5b6d61da5182cf0de247cf3135cb0303b78853c455e70cedfb698605554c6b"
     },
     {
       "path": "style.css",
@@ -254,8 +254,8 @@
     },
     {
       "path": "../../runtime/v1/host.js",
-      "bytes": 5123,
-      "sha256": "8ec6c7f9264cd3ee7d1b20c4ad96df961c853556bbf36244c703d1b689ed002b"
+      "bytes": 5346,
+      "sha256": "d2047815276abc7b2da79f6f65ee33fc4c36c30077c0cdad899020ae4b2c8aac"
     },
     {
       "path": "../../runtime/v1/navigation.js",
@@ -311,6 +311,41 @@
       "path": "../../kit/mill-transaction.mjs",
       "bytes": 902,
       "sha256": "f63e5695014bc1505579438ce1d53baa203cae261ed0dd24325a89fcd7d3ef12"
+    },
+    {
+      "path": "../../kit/approach-motion.mjs",
+      "bytes": 3402,
+      "sha256": "68ac6ac3014bf1b975b5007317f551f7b59fe29b710cbc2895e07714afe5212a"
+    },
+    {
+      "path": "../../kit/air-camera.mjs",
+      "bytes": 786,
+      "sha256": "8641542646df1c078cec57502e7328042e55f289a6a7a22b9b0eff739aef2dab"
+    },
+    {
+      "path": "../../kit/air-volume.mjs",
+      "bytes": 4203,
+      "sha256": "a159a29d60697e908294a84389411ab4f5932019b841e6baaabf9d46b0d0c6a4"
+    },
+    {
+      "path": "../../kit/local-air.mjs",
+      "bytes": 4989,
+      "sha256": "892873e775f7bfe2b47d0174f05d72eca0502ac0b47cd35cd178b8c901964ee9"
+    },
+    {
+      "path": "../../kit/field-display.mjs",
+      "bytes": 2052,
+      "sha256": "2366bf5cd00ab4289c74e3374b374665343658a7830e3d3547c7d93399ceb065"
+    },
+    {
+      "path": "../../infinite-meadow/1.3.0/atlas-lease.js",
+      "bytes": 2029,
+      "sha256": "bb08ad1453288f969e46d611d7c558b9598066b3a34562dc3da965b06aca4766"
+    },
+    {
+      "path": "../../kit/parallel-program.mjs",
+      "sha256": "6f3ed46ef26f8a0aa0f9212cf7cbdc5a5566f7871584c40f777d418b8def890c",
+      "bytes": 2268
     }
   ],
   "limits": [

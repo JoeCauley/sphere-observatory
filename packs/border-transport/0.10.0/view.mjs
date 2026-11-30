@@ -1,3 +1,7 @@
+import {drawAir,retireAir} from '../../kit/air-camera.mjs';
+import {FieldDisplay} from '../../kit/field-display.mjs';
+import {commissioned,projector,addProjector,meter} from './projector.mjs';
+import {opticsGLSL,opticalProgram,opticalUniforms} from './optical-field.mjs';
 import {wallWindow,wallCamera} from './wall-stream.mjs';
 import {freightFloorGLSL,freightFloorTint} from '../../kit/freight-floor.mjs';
 import {freightAt} from './station.mjs';
@@ -406,7 +410,7 @@ out vec3 color;out vec3 materialPoint;out vec2 floorRelative;out float surfaceY;
 void main(){
  vec3 position=corner<.5?cornerA:corner<1.5?cornerB:corner<2.5?cornerC:cornerD;
  instrument=tint.g<0.?-1.:max(0.,-tint.r);
- if(instrument>=5.){
+ if(instrument>=5. && instrument<9.){
    vec4 response=position.z<hall.x*.5?nearDrain:farDrain;
    position.y=.30+.50*response[int(instrument)-5];
  }
@@ -427,6 +431,8 @@ const fragment=(mainDepth,localDepth,packDepth)=>`#version 300 es
 precision highp float;in vec3 color,materialPoint;in vec2 floorRelative;in float surfaceY;flat in float instrument;uniform vec4 nearDrain,farDrain;flat in vec3 faceNormal;flat in float fixtureLight,sideNormal;flat in int roofGrid,surfaceKind;uniform int mask;uniform bool structure;
 uniform bool foliage,nativeDepth,plainWall;uniform float wallAir;uniform vec3 wallStationOffset;uniform bool stationAir;uniform vec2 clip;
 uniform vec2 plateOrigin;uniform mat2 plateAxes;uniform vec3 apronCenters;
+uniform vec2 calibration;uniform vec3 projectorObserver;
+${opticsGLSL}
 uniform float direct,workLight; uniform bool yard;uniform vec2 habitats;uniform vec3 hall,eye,offset,loadFootprint;out vec4 frag;
 ${surfaceNoise}
 ${outfallMaterials}
@@ -527,6 +533,13 @@ vec2 airPath(vec3 eye,vec3 hit){
 ${mainDepth?'uniform float logRange;uniform bool linearOutput;':''}
 ${mainDepth?displayToRadianceGLSL:''}
 vec3 frameColor(vec3 authored){
+ if(opticsOn){
+   vec3 hit=materialPoint+offset+(plainWall?wallStationOffset:vec3(0.))-projectorObserver;
+   float stop=length(hit),first;
+   vec3 ray=hit/max(.001,stop);
+   float w=projectedField(ray,stop,first);
+   authored=mix(authored,projectedSky(ray,direct),w);
+ }
  ${mainDepth?'if(linearOutput)return displayToRadiance(authored);':''}
  return authored;
 }
@@ -540,7 +553,9 @@ if(instrument>0.){
  bool nearDoor=materialPoint.z<hall.x*.5;
  vec4 response=nearDoor?nearDrain:farDrain;
  vec3 paint=vec3(.13,.73,.73);
- if(instrument<4.){
+ if(instrument==11. || instrument==12.){
+   paint=instrument==11.?vec3(1.,.54,.06)*(.04+.96*calibration.x):vec3(.08,.77,1.)*(.04+.96*calibration.y);
+ }else if(instrument<4.){
    float line=mix(${gaugeBottom},${gaugeTop},response[int(instrument)-1]);
    paint=mix(paint,vec3(.075,.12,.13),smoothstep(line-.012,line+.012,materialPoint.y));
  }else if(instrument==4.){
@@ -894,14 +909,23 @@ void main(){
  // Distant sightlines share the station's clear air below the approach band.
  frag=vec4(color*alpha,alpha);
 }`;
+export async function prepareStationView(canvas,{capture=true,cavityBackdrop=false,composite=false}={},signal){
+  const gl=canvas.getContext('webgl2',{antialias:true,alpha:composite||cavityBackdrop,preserveDrawingBuffer:capture});
+  if(!gl)throw Error('The crossing view requires WebGL 2.');
+  const {linkPrograms}=await import('../../kit/parallel-program.mjs');
+  const [program,sky,optics]=await linkPrograms(gl,[[vertex,fragment(false,true,0)],[skyVertex,skyFragment],
+    [skyVertex,opticalProgram(false,false,0)]],signal);
+  return {program,sky,optics};
+}
 export async function prepareExteriorProgram(canvas, logDepthFarM, signal) {
   const {linkProgram} = await import('../../kit/parallel-program.mjs');
   return linkProgram(canvas.getContext('webgl2'), vertex, fragment(false, false, logDepthFarM), signal);
 }
-export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null,shared=false,preparedProgram=null,composite=false,land=null,habitats=null,mainDepth=false,logDepthFarM=0,buildHall=stationMesh,createDoor=null,createHabitat=null,pictureDestination=null,invalidatePictures=null}={}) {
+export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null,shared=false,preparedProgram=null,preparedView=null,composite=false,land=null,habitats=null,mainDepth=false,logDepthFarM=0,buildHall=stationMesh,createDoor=null,createHabitat=null,pictureDestination=null,invalidatePictures=null}={}) {
   const hand=district?rightSign(district):1;
   const gl=canvas.getContext('webgl2',{antialias:true,alpha:composite||cavityBackdrop,preserveDrawingBuffer:capture});
   if(!gl)throw Error('The crossing view requires WebGL 2.');
+  const output=!shared && !composite && cavityBackdrop?new FieldDisplay(gl,window.parent):null;
   let instruments=null;
   function link(v,f){
     const p=gl.createProgram();
@@ -913,9 +937,12 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
     gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;
   }
   // A stand-alone station owns its depth buffer. Shared views keep their host's projection.
-  const program=preparedProgram??link(vertex,fragment(mainDepth,!shared,logDepthFarM)),sky=shared?null:link(skyVertex,skyFragment);
+  const program=preparedProgram??preparedView?.program??link(vertex,fragment(mainDepth,!shared,logDepthFarM)),sky=shared?null:preparedView?.sky??link(skyVertex,skyFragment);
   const locations=(p,names)=>Object.fromEntries(names.map(n=>[n,gl.getUniformLocation(p,n)]));
-  const loc=locations(program,['eye','right','up','forward','offset','focal','clip','mask','direct','workLight','hall','structure','yard','loadFootprint','habitats','logRange','airRooms[0]','airRoomCount','linearOutput','nativeDepth','plainWall','plateOrigin','plateAxes','wallAir','wallStationOffset','stationAir','foliage','nearDrain','farDrain','apronCenters']);
+  const opticNames=['opticsOn','opticEye','opticFan[0]','opticShape'];
+  const enabled=new URLSearchParams(globalThis.window?.top?.location?.search??'').get('projection')!=='off';
+  let optics=null,opticLoc=null,opticBuffer=null,opticStation=null,opticDetail=false,opticFaces=0;
+  const loc=locations(program,[...opticNames,'calibration','projectorObserver','eye','right','up','forward','offset','focal','clip','mask','direct','workLight','hall','structure','yard','loadFootprint','habitats','logRange','airRooms[0]','airRoomCount','linearOutput','nativeDepth','plainWall','plateOrigin','plateAxes','wallAir','wallStationOffset','stationAir','foliage','nearDrain','farDrain','apronCenters']);
   const skyLoc=sky&&locations(sky,['lens','habitat','right','up','forward','eye','direct','radius','mid','nearLand','farLand','regionalGround','regionalAir','surveyed','landOrigin','doorView','inHall','alphaMask']);
   const vao=gl.createVertexArray();
   const attrs=['cornerA','cornerB','cornerC','cornerD','normal','tint'].map(n=>gl.getAttribLocation(program,n));
@@ -985,6 +1012,7 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
   }
   return {
     get wall(){return wallTile && {...wallTile,faces:wallFaces,bytes:wallFaces*faceFloats*4+24,hallFaces:fixed,freightFaces:freight,lod:distant==='plain'?'wall':distant?'shell':'hall'};},
+    get display(){return output?.inspect();},
     get uploads(){return uploads;},
     get bridge(){return door?.stats;},
     get roofBackdropWeight(){return roofBackdropWeight;},
@@ -1000,32 +1028,46 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
     retryBridge(){door?.retry();habitat?.reset();},
     refreshBridge(){if(loaded){habitat?.reset();updateFrontages(loaded);releasePlants();door?.load(loaded);pictures?.load(loaded);}},
     get drains(){return instruments;},
-    get geometryBytes(){return (fixed+freight+plantFaces+wallFaces)*faceFloats*4+(Number(fixed>0)+Number(freight>0)+Number(!!plantBuffer))*faceCorners.length*4;},
+    get geometryBytes(){return (fixed+freight+plantFaces+wallFaces+opticFaces)*faceFloats*4+(Number(fixed>0)+Number(freight>0)+Number(!!plantBuffer))*faceCorners.length*4;},
     load(s,exteriorOnly=false){
       requestedExterior=exteriorOnly;
       if(district && !exteriorOnly && instrumentStation!==s){instruments=drainBank(s.address.key,localStorage);instrumentStation=s;}
     },
-    dispose(){door?.dispose();habitat?.reset();pictures?.dispose();releasePlants();gl.deleteBuffer(hallBuffer);gl.deleteBuffer(cargoBuffer);if(wallBuffer)gl.deleteBuffer(wallBuffer);gl.deleteVertexArray(vao);gl.deleteProgram(program);if(sky)gl.deleteProgram(sky);
+    dispose(){if(output)retireAir(gl);output?.dispose();if(optics || preparedView?.optics)gl.deleteProgram(optics??preparedView.optics);if(opticBuffer)gl.deleteBuffer(opticBuffer);door?.dispose();habitat?.reset();pictures?.dispose();releasePlants();gl.deleteBuffer(hallBuffer);gl.deleteBuffer(cargoBuffer);if(wallBuffer)gl.deleteBuffer(wallBuffer);gl.deleteVertexArray(vao);gl.deleteProgram(program);if(sky)gl.deleteProgram(sky);
       if(composite)gl.getExtension('WEBGL_lose_context')?.loseContext();},
     draw(s,eye,yaw,pitch,time,idPass=false,direct=1,camera=null){
       const x=eye[0]+s.address.chainageM,z=eye[2]-s.widthM/2;
       const gap=Math.hypot(Math.max(0,Math.abs(eye[0])-hallHalfM),Math.max(0,Math.abs(z)-s.widthM/2));
       const level=district && gap>districtViewReachM?'plain':requestedExterior || (!!district && gap>(distant?50000:60000));
       uploadHall(s,level);updateWall(x,z);
+      const place=commissioned(s) && level!=='plain'?projector(s):null;
+      const range=place?Math.hypot(eye[0]-place.x,eye[1]-place.y,eye[2]-place.z):Infinity;
+      const detail=range<(opticDetail?190:150),visibleOptics=range<8e4;
+      if(visibleOptics && (opticStation!==s || opticDetail!==detail)){
+        const shape=mesh(true);addProjector(shape,s,detail);
+        opticBuffer??=gl.createBuffer();bind(opticBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(shape.data),gl.STATIC_DRAW);
+        opticFaces=(shape.data.length-faceCorners.length)/faceFloats;opticStation=s;opticDetail=detail;uploads++;
+      }else if(!visibleOptics && opticBuffer){
+        gl.deleteBuffer(opticBuffer);opticBuffer=null;opticFaces=0;opticStation=null;
+      }
+      const active=enabled && range<(place?.reach??0)+26000 && !idPass;
       if(!shared){
         const scale=Math.min(1.5,window.devicePixelRatio||1),w=camera?.width??Math.max(1,Math.round(canvas.clientWidth*scale)),h=camera?.height??Math.max(1,Math.round(canvas.clientHeight*scale));
         if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
       }
-      const w=camera?.width??canvas.width,h=camera?.height??canvas.height,focal=camera?.focal??1.428148;
+      const ow=camera?.width??canvas.width,oh=camera?.height??canvas.height;
+      const [w,h]=output?.begin(ow,oh)??[ow,oh],focal=camera?.focal??1.428148;
+      if(output?.quality)camera={...camera,framebuffer:output.framebuffer,width:w,height:h};
       gl.viewport(0,0,w,h);gl.disable(gl.BLEND);gl.depthMask(true);
       const co=Math.cos(yaw),si=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
       const right=camera?.right??[hand*co,0,-hand*si],up=camera?.up??[-si*sp,cp,-co*sp],forward=camera?.forward??[si*cp,sp,co*cp];
-      const doorCamera=(door||habitat) && !idPass ? {eye,right,up,forward,focal:[focal*h/w,focal],width:w,height:h} : null;
+      const doorCamera=(door||habitat) && !idPass && !camera?.surveySolids ? {eye,right,up,forward,focal:[focal*h/w,focal],width:w,height:h,framebuffer:camera?.framebuffer??null} : null;
       const exterior=doorCamera && door?.exterior(eye);
       const roof=!shared && doorCamera ? door?.roofWeight?.(s,eye)??0 : 0;
       let nativeDepth=false;
       if(!shared){
-        gl.clearColor(0,0,0,composite||camera?.vacuum?0:1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+        gl.clearColor(0,0,0,composite||camera?.vacuum||camera?.surveySolids?0:1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
         // A direct apron visit can begin outside the jamb. Its live Meadow view
         // fills the background, so there is no reason to shade a second sky.
         nativeDepth=!!(exterior && door.draw(doorCamera,yaw,pitch,direct,true));
@@ -1034,8 +1076,9 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
         const meadowWeight=roof && door.draw(doorCamera,yaw,pitch,direct,true,true) ? roof : 0;
         roofBackdropWeight=meadowWeight;
         const maskAir=meadowWeight>0 && camera?.groundWeight!=null;
-        const liveHabitat=!nativeDepth && !idPass && !meadowWeight && habitat?.draw(s,doorCamera,yaw,pitch,direct,false);
-        if(!liveHabitat && !nativeDepth && !idPass && (meadowWeight<1 || maskAir) && (camera?.groundWeight!==0 || camera?.airWeight>0)){
+        const liveHabitat=doorCamera && !nativeDepth && !idPass && !meadowWeight && habitat?.draw(s,doorCamera,yaw,pitch,direct,false);
+        const landscapeWeight=liveHabitat?(habitat.exteriorWeight??1):meadowWeight;
+        if(!camera?.surveySolids && !nativeDepth && !idPass && (landscapeWeight<1 || maskAir) && (camera?.groundWeight!==0 || camera?.airWeight>0)){
           gl.disable(gl.DEPTH_TEST);gl.useProgram(sky);gl.bindVertexArray(null);
           gl.uniform2fv(skyLoc.habitat,faces);gl.uniform2f(skyLoc.lens,focal*h/w,focal);gl.uniform3fv(skyLoc.right,right);gl.uniform3fv(skyLoc.up,up);gl.uniform3fv(skyLoc.forward,forward);
           gl.uniform3fv(skyLoc.nearLand,landTints?.[0]??[.19,.33,.15]);gl.uniform3fv(skyLoc.farLand,landTints?.[1]??[.26,.29,.25]);
@@ -1048,9 +1091,9 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
           gl.uniform1f(skyLoc.regionalGround,meadowWeight?-1:camera?.groundWeight??-1);
           gl.uniform1f(skyLoc.regionalAir,camera?.airWeight??0);
           gl.uniform3fv(skyLoc.eye,eye);gl.uniform1f(skyLoc.direct,direct);
-          if(meadowWeight<1){
-            if(meadowWeight){
-              gl.enable(gl.BLEND);gl.blendColor(0,0,0,meadowWeight);
+          if(landscapeWeight<1){
+            if(landscapeWeight){
+              gl.enable(gl.BLEND);gl.blendColor(0,0,0,landscapeWeight);
               gl.blendFuncSeparate(gl.ONE_MINUS_CONSTANT_ALPHA,gl.CONSTANT_ALPHA,gl.ONE,gl.ZERO);
             }
             gl.uniform1i(skyLoc.alphaMask,0);gl.drawArrays(gl.TRIANGLES,0,3);
@@ -1069,7 +1112,24 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
         if(!shared && eye[2]>0 && eye[2]<s.widthM)habitat?.draw(s,doorCamera,yaw,pitch,direct,true);
         door?.draw(doorCamera,yaw,pitch,direct,false);
       }
-      gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
+      gl.enable(gl.DEPTH_TEST);
+      if(active){
+        if(!optics){
+          optics=preparedView?.optics??link(skyVertex,opticalProgram(shared,mainDepth,logDepthFarM));
+          opticLoc=locations(optics,[...opticNames,'right','up','forward','lens','direct','depthScale','perspectiveDepth','linearColor']);
+        }
+        gl.useProgram(optics);gl.bindVertexArray(null);opticalUniforms(gl,opticLoc,place,eye,true);
+        gl.uniform3fv(opticLoc.right,right);gl.uniform3fv(opticLoc.up,up);gl.uniform3fv(opticLoc.forward,forward);
+        gl.uniform2f(opticLoc.lens,focal*h/w,focal);gl.uniform1f(opticLoc.direct,direct);
+        gl.uniform1i(opticLoc.perspectiveDepth,!mainDepth && !logDepthFarM && (shared||nativeDepth));
+        gl.uniform1i(opticLoc.linearColor,!!camera?.linear);
+        gl.uniform2f(opticLoc.depthScale,mainDepth?Math.log2(1+4*camera.radiusKm):1.00000002,2*(camera?.near??.05));
+        gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+        gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND);gl.depthMask(true);
+      }
+      gl.useProgram(program);
+      opticalUniforms(gl,loc,place,eye,active);gl.uniform3fv(loc.projectorObserver,eye);
+      gl.uniform2fv(loc.calibration,active && detail?meter(place,eye).heads:[0,0]);
       gl.uniform1i(loc.foliage,0);
       // The adjoining terrain and the station must depth-test in the same projection.
       const usesHostDepth=shared||nativeDepth;
@@ -1119,6 +1179,9 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
         gl.uniform2f(loc.plateOrigin,s.address.chainageM%32000,0);
         bind(hallBuffer);gl.uniform1i(loc.mask,idPass?1:0);gl.uniform1i(loc.structure,1);
         gl.uniform3f(loc.offset,0,0,0);gl.drawArraysInstanced(gl.TRIANGLES,0,6,fixed);
+        if(visibleOptics && opticFaces){
+          bind(opticBuffer);gl.drawArraysInstanced(gl.TRIANGLES,0,6,opticFaces);
+        }
         if(distant)return;
         bind(cargoBuffer);gl.uniform1i(loc.mask,idPass?2:0);gl.uniform1i(loc.structure,0);
         // Draw periodic neighbors so changing the nearest car index keeps the image continuous.
@@ -1139,7 +1202,7 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
       }
       drawBodies();
       if(fading){gl.disable(gl.BLEND);gl.disable(gl.STENCIL_TEST);gl.stencilMask(0xff);gl.depthFunc(gl.LESS);}
-      if(distant){gl.bindVertexArray(null);return;}
+      if(distant){gl.bindVertexArray(null);output?.finish();return;}
       const patch=!idPass && plantPatch(s,district,eye,faces);
       if(!patch){if(plantBuffer)releasePlants();}
       else{
@@ -1154,7 +1217,7 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
           gl.drawArraysInstanced(gl.TRIANGLES,0,6,plantFaces);
         }
       }
-      if(pictures&&!idPass){
+      if(pictures&&!idPass&&!camera?.surveySolids){
         const pictureCamera={eye,right,up,forward,focal:[focal*h/w,focal],width:w,height:h,linear:camera?.linear,airRooms,
           logDepth:mainDepth?[.001,Math.log2(1+4*camera.radiusKm)]:[1,Math.log2(2000001)]};
         // A newly approached door can still be importing its live renderer.
@@ -1162,7 +1225,9 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
         const handledRoute=door?.pending||door?.error?null:door?.route;
         pictures.draw(pictureCamera,yaw,pitch,direct,camera?.framebuffer??null,handledRoute);
       }
-      gl.bindVertexArray(null);
+      if(camera?.air?.field.blobs.length)drawAir(gl,camera.air.field,{eye:camera.air.eye,right,up,forward,
+        focal:[focal*h/w,focal],depth:[1,Math.log2(2000001)]});
+      gl.bindVertexArray(null);output?.finish();
     }
   };
 }

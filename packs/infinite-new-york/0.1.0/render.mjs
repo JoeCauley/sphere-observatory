@@ -102,6 +102,7 @@ export function createRenderer(canvas) {
     gl.bindVertexArray(piece.vao);gl.drawArrays(gl.TRIANGLES,0,piece.count);
   }
   function check(){if(disposed)return;let err;while((err=gl.getError())!==gl.NO_ERROR){errors.push(err);if(err===gl.CONTEXT_LOST_WEBGL)break;}}
+  const airMemory={};
   function draw(p,chairPose,light,ghost=false){
     if(disposed)return;
     const w=Math.max(1,Math.round(canvas.clientWidth*devicePixelRatio)),h=Math.max(1,Math.round(canvas.clientHeight*devicePixelRatio));
@@ -133,6 +134,11 @@ export function createRenderer(canvas) {
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,depth);gl.uniform1i(main.u.uShadow,1);
     gl.uniform1f(main.u.uGhost,0);drawGeometry(main,city);
     gl.uniform1f(main.u.uGhost,ghost?1:0);drawGeometry(main,chair,chairPose);
+    const runtime=frameElement?.dataset.worldKey && parent.SphereAir;
+    if(runtime){
+      const air=runtime.airCamera(airMemory,'infinite-new-york',p,light.time??0,{direct:light.direct??1,weather:!runtime.disabled,source:[25,.8,-18]});
+      runtime.drawAir(gl,air.field,{eye:air.eye,right,up,forward:look,focal:[fx,fy],perspective:true,depth:[(far+near)/(far-near),2*far*near/(far-near)]});
+    }
     if(++frames===1||frames%90===0)check();
   }
   function counts(){return {buffers:buffers.length,arrays:arrays.length,programs:programs.length,textures:textures.length,framebuffers:framebuffers.length};}
@@ -145,5 +151,6 @@ export function createRenderer(canvas) {
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,null);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,null);
     check();disposed=true;bytes=0;gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
-  return {draw,inspect,dispose,floors:scene.floors,colliders:scene.colliders};
+  return {draw,inspect,dispose,floors:scene.floors,colliders:scene.colliders,
+    get focal(){return canvas.width/canvas.height/Math.tan(fov*Math.PI/360);}};
 }

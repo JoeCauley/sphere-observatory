@@ -154,7 +154,7 @@ export function packPose(state,item,atlas,world,{exactAltitude=false}={}){
   const altitudeM=(state.radius-length(state.position))*1000;
   // A recorded address can lie below the nominal shell, including an Outfall floor.
   const pose={...p,altitudeM:exactAltitude?altitudeM:Math.max(1.7,altitudeM),
-    yaw:Math.atan2(ahead.eastM-p.eastM,(item.transport?1:cameraSign(id))*(ahead.northM-p.northM)),
+    yaw:Math.atan2(ahead.eastM-p.eastM,(item.transport?1:cameraSign(item.packId??id))*(ahead.northM-p.northM)),
     pitch:Math.max(-1.5,Math.min(1.5,Math.asin(clamp(vertical)))),mode:state.walkMode?'walk':'flight'};
   if(!item.edge || item.transport)return pose;
   const gate=chartFor(chart,item.edge,state.radius);
@@ -180,9 +180,19 @@ export function mainPose(state,item,pose,atlas,world){
   const gate=item.edge&&!item.transport?chartFor(chart,item.edge,state.radius):null;
   const p=gate?toMeadow(pose,gate,gateDatum(gate)):pose;
   const at=(e,n)=>{const g=item.transport?districtLocation(item.transport,e,n):unproject(chart,e,n,radius);return world.direction(g.latitude,g.longitude,state);};
-  const q=at(p.eastM,p.northM),ahead=at(p.eastM+50*Math.sin(p.yaw),p.northM+50*(item.transport?1:cameraSign(item.id))*Math.cos(p.yaw));
+  const q=at(p.eastM,p.northM),ahead=at(p.eastM+50*Math.sin(p.yaw),p.northM+50*(item.transport?1:cameraSign(item.packId??item.id))*Math.cos(p.yaw));
   const tangent=norm(ahead.map((n,i)=>n-dot(ahead,q)*q[i])),c=Math.cos(p.pitch),s=Math.sin(p.pitch);
-  const forward=norm(q.map((n,i)=>tangent[i]*c-n*s)),right=norm(cross(forward,q.map(n=>-n)));
+  const forward=norm(q.map((n,i)=>tangent[i]*c-n*s)),right=norm(cross(tangent,q.map(n=>-n)));
   return {...state,position:q.map(n=>n*(state.radius-p.altitudeM/1000)),forward,up:norm(cross(right,forward)),
     walkMode:false,walkSurface:false,walkPosition:null,walkVelocity:0,siteId:'',siteAnchor:null,terrainAnchor:null,shadeAttachment:null};
+}
+
+/** Height for braking out of a long shell traverse, in kilometres. */
+export function orbitApproachKm(radius,from,to){
+  const a=Math.hypot(...from),b=Math.hypot(...to);
+  if(!(a>0 && b>0 && radius>0))return 0;
+  const cross=[from[1]*to[2]-from[2]*to[1],from[2]*to[0]-from[0]*to[2],from[0]*to[1]-from[1]*to[0]];
+  const dot=from[0]*to[0]+from[1]*to[1]+from[2]*to[2];
+  const arcKm=radius*Math.atan2(Math.hypot(...cross),dot);
+  return Math.min(radius*.004,arcKm*.018);
 }

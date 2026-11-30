@@ -24,6 +24,16 @@
   const glide = (param, t0, a, t1, b) => { param.setValueAtTime(a, t0); param.exponentialRampToValueAtTime(b, t1); };
 
   const voices = {
+    deck(ctx,out,t0){
+      // The boot and the steel transmit two damped resonances to the pilot.
+      for(const [hz,level,decay] of [[112,.10,.10],[346,.034,.075]]){
+        const note=osc(ctx,'sine',hz),amp=gain(ctx,0);
+        note.connect(amp).connect(out);
+        env(amp.gain,[[t0,0],[t0+.004,level],[t0+decay,0]]);
+        run(note,t0,t0+decay+.025);
+      }
+      return t0+.125;
+    },
     // Lift-off: the arrival played backwards. The three tones swell in and cut off; the engine winds up through thinning air.
     lift(ctx, out, t0, s) {
       const t1 = t0 + s, lead = Math.min(2.2, s * .25), edge = Math.min(.8, s * .3);
@@ -97,7 +107,7 @@
   };
 
   const KEY = 'sphere-stage-sound';
-  let ctx = null, master = null, on = true;
+  let ctx = null, master = null, lift = null, on = true;
   try { on = root.localStorage.getItem(KEY) !== 'off'; } catch {}
   function context() {
     if (!ctx) { const C = root.AudioContext || root.webkitAudioContext; if (!C) return null; ctx = new C(); master = ctx.createGain(); master.gain.value = .5; const limit = ctx.createDynamicsCompressor(); master.connect(limit).connect(ctx.destination); }
@@ -106,9 +116,35 @@
   }
   // Any click or key on the page lets the browser start sound.
   for (const type of ['pointerdown', 'keydown']) root.addEventListener(type, () => { if (on) context(); }, { capture: true, passive: true });
+  function finishLift(seconds = .55) {
+    const now = ctx?.currentTime ?? 0;
+    if (!lift || lift.end <= now) return now;
+    if (!lift.releasing) {
+      lift.end = Math.min(lift.end, now + seconds);
+      lift.bus.gain.setValueAtTime(1, now);
+      lift.bus.gain.linearRampToValueAtTime(0, lift.end);
+      lift.releasing = true;
+    }
+    return lift.end;
+  }
   root.SphereStageVoices = voices;
   root.SphereStageSound = Object.freeze({
-    play(name, seconds) { if (!on || !voices[name]) return false; const c = context(); if (!c || c.state !== 'running') return false; voices[name](c, master, c.currentTime + .03, seconds); return true; },
+    play(name, seconds) {
+      if (!on || !voices[name]) return false;
+      const c = context();
+      if (!c || c.state !== 'running') return false;
+      let start = c.currentTime + .03;
+      if (lift && (name === 'jump' || name === 'lift')) start = Math.max(start, finishLift() + .08);
+      if (name === 'lift') {
+        const bus = gain(c, 1);
+        bus.connect(master);
+        const end = voices.lift(c, bus, start, seconds);
+        const voice = lift = {bus, end, releasing: false};
+        setTimeout(() => { bus.disconnect(); if (lift === voice) lift = null; }, (end - c.currentTime + .2) * 1000);
+      } else voices[name](c, master, start, seconds);
+      return true;
+    },
+    finishLift,
     toggle() { on = !on; try { root.localStorage.setItem(KEY, on ? 'on' : 'off'); } catch {} if (!on && ctx) ctx.suspend().catch(() => {}); else if (on) context(); return on; },
     get on() { return on; },
     get state() { return ctx ? ctx.state : 'not started'; }

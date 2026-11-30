@@ -47,7 +47,8 @@
   function plotAt(latitude, longitude) {
     if (Math.abs(latitude) >= LIMIT) return null;   // polar megalopolis
     const row = Math.min(ROWS - 1, Math.floor((latitude + LIMIT) / ROW)), n = columns(row);
-    return make(row, Math.min(n - 1, Math.max(0, Math.floor((longitude + Math.PI) / (2 * Math.PI) * n))));
+    const turns=(longitude+Math.PI)/(2*Math.PI);
+    return make(row,Math.min(n-1,Math.floor((turns-Math.floor(turns))*n)));
   }
   // Local coordinates run from -1 to +1 across the index cell. Old places fill their cell.
   function contains(item, cell, latitude, longitude) {
@@ -64,12 +65,15 @@
     const x=dl*cell.columns/(Math.PI*b.east), y=(latitude-cell.latitude)/(cell.halfHeight*b.north);
     return b.shape==='ellipse' ? x*x+y*y<=1 : Math.max(Math.abs(x),Math.abs(y))<=1;
   }
-  function regionAt(items, latitude, longitude, habitatAt) {
+  function ownerAt(items, latitude, longitude, habitatAt, navigable=false) {
     const cell=plotAt(latitude,longitude);
     if(!cell)return null;
     return items.find(item=>!item.edge && !item.occurrence && contains(item,cell,latitude,longitude)) ??
-      items.find(item=>item.occurrence && item.detailInstalled!==false && contains(item,cell,latitude,longitude) &&
+      items.find(item=>item.occurrence && (!navigable || item.detailInstalled!==false) && contains(item,cell,latitude,longitude) &&
         (!habitatAt || habitatAt()===item.occurrence.biome)) ?? null;
+  }
+  function regionAt(items,latitude,longitude,habitatAt){
+    return ownerAt(items,latitude,longitude,habitatAt,true);
   }
   function byId(id) {
     const m = /^r(\d+)c(\d+)$/.exec(String(id));
@@ -90,7 +94,7 @@
     return {id:'north/'+near.id+'/'+far.id,near:near.id,far:far.id,latitude,longitude,onTrunk};
   }
 
-  const api = Object.freeze({ ROW, ROWS, LIMIT, TOTAL, EQUATOR_COLUMNS, MIN_COLUMNS, WAIST_FIRST, WAIST_LAST, BORDER_KM, TRUNK_KM, TRUNK_MERIDIANS, TRANSPORT_ROOF_KM, TRACKS, columns, plot, plotAt, contains, regionAt, byId, northEdge, waterwayAt:(q,state)=>root.SphereNeighbourhood?.featureAt(q,state)??null });
+  const api = Object.freeze({ ROW, ROWS, LIMIT, TOTAL, EQUATOR_COLUMNS, MIN_COLUMNS, WAIST_FIRST, WAIST_LAST, BORDER_KM, TRUNK_KM, TRUNK_MERIDIANS, TRANSPORT_ROOF_KM, TRACKS, columns, plot, plotAt, contains, ownerAt, regionAt, byId, northEdge, waterwayAt:(q,state)=>root.SphereNeighbourhood?.featureAt(q,state)??null });
   root.SphereAtlas = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window === 'undefined' ? globalThis : window);

@@ -1,4 +1,4 @@
-import {PackHost} from '../../runtime/v1/host.js';
+import {AtlasHost as PackHost} from '../../infinite-meadow/1.3.0/atlas-lease.js';
 const base=new URL('.',import.meta.url);
 window.onpageshow=e=>{if(e.persisted)location.reload();};
 try{

@@ -232,7 +232,9 @@
             Object.assign(item, record(offered, place(offered,state,placed),state), {installedAt});
             placed.push(item);
           }
-          item.version = offered.version; item.name = offered.name;
+          item.version = offered.version;
+          // The reference is another occurrence of Super Jungle with its own Atlas identity.
+          item.name = item.id === 'super-jungle-reference' ? 'Super Jungle · Reference Grove' : offered.name;
         }
       }));
       if (selectedSignature === signature) {

@@ -1,5 +1,10 @@
 (function(){
 'use strict';const A=SphereApp,B=SphereBiomes,M=SphereMath,$=id=>document.getElementById(id);
+const upscaler=document.createElement('label');upscaler.textContent='Display rendering ';
+const display=document.createElement('select');display.id='spatialUpscaler';
+for(const [value,text] of [['preview','Preview settings'],['quality','FSR 1 Quality'],['native-display','Native display']])display.add(new Option(text,value));
+display.onchange=()=>{A.renderer.spatialUpscaling=display.value;A.draw();};
+upscaler.append(display);$('lighting').append(upscaler);
 const adaptive=document.createElement('label');adaptive.className='check';adaptive.innerHTML='<input id="adaptivePreview" type="checkbox" checked> Adaptive preview · target frame rate';$('lighting').append(adaptive);
 const surfaceButton=document.createElement('button');surfaceButton.id='seeSurface';surfaceButton.className='measure-button';surfaceButton.textContent='See surface ↓';surfaceButton.title='Fly to the inner surface under the crosshair, 3 km above the terrain';document.querySelector('.view-actions').prepend(surfaceButton);let returnPose=null;
 function surfaceAction(descend=false){const s=A.getState();if(returnPose&&!descend){Object.assign(s,returnPose);returnPose=null;A.setState(s);surfaceButton.textContent='See surface ↓';$('viewTitle').textContent='Previous view';window.dispatchEvent(new Event('sphere-view-changed'));return;}

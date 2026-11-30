@@ -1,3 +1,4 @@
+import {growCanopy} from './canopy-network.mjs';
 import {plantingDistance,stationHash} from '../../border-transport/0.10.0/district.mjs';
 // Survey the same 128 m shell lattice used by the native forest.
 import {project,unproject} from '../../kit/surface-route.js';
@@ -93,7 +94,9 @@ export function surveyForestWalk(state,occurrence,host=globalThis,district=null)
     if(!allow(x,z,2)||Math.hypot(x-t.eastM,z-t.northM)<26||distanceTo(x,z,f,tip)<12)continue;
     ferns.push({...point(x,z),phase:2*Math.PI*rnd('fan'),sizeM:1.1+1.1*rnd('size')});
   }
-  return {id:fall.id,anchor:qAt(t.eastM,t.northM),fallen:{...fall,tipQ:qAt(tip.eastM,tip.northM)},trees,ferns,
+  const origin=qAt(0,0),tangent=(x,z)=>{const q=qAt(x,z);return M.norm(M.sub(q,M.mul(origin,M.dot(origin,q))));};
+  const chart={origin,east:tangent(256,0),north:tangent(0,256)};
+  return {chart,network:growCanopy(trees,fall),id:fall.id,anchor:qAt(t.eastM,t.northM),fallen:{...fall,tipQ:qAt(tip.eastM,tip.northM)},trees,ferns,
     buttress:{...occurrence.tree,q:qAt(t.eastM,t.northM),phase:(occurrence.tree.radiusM-13)/12*Math.PI*2},
     gap:occurrence.gap.local};
 }

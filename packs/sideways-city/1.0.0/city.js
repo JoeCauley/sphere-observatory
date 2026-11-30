@@ -27,6 +27,7 @@
  * for you; the ramps they use to mount a block are the only way you get up.
  */
 import { ascentShape, arrivalShape, advance, heightAt } from '../../kit/flight.js';   // shared pacing; the kit is not a pack
+import {cityApproachView,cityStreetHeightM} from '../../kit/city-approach.mjs';
 const ID = 'sideways-city', VERSION = '1.0.0', SAVE_KEY = 'sphere-biome:' + ID + ':' + VERSION;
 import {CELL, PLINTH, CURB, EYE, RAMP, RAMP_HALF, hash, cell, local, index, ground, solid} from './ground.js';
 import {COMMON,cityPlaneShaders,lightUniforms} from './streets.mjs';
@@ -198,6 +199,7 @@ function currentLight(){
 
 /* ---- frame ---- */
 let resolveReady,rejectReady; const ready = new Promise((r,j) => { resolveReady = r;rejectReady=j; });
+const airMemory={};
 function draw() {
   const fieldSize=hosted && parent.SphereFieldCamera?.need(canvas) && parent.SphereFieldCamera.size(canvas.getBoundingClientRect());
   const w=fieldSize?.width??Math.max(1,Math.floor(canvas.clientWidth*Math.min(devicePixelRatio,2)));
@@ -235,6 +237,12 @@ function draw() {
     gl.uniform3f(mesh.u.uOffset, ox, -pose.altitudeM, oz); gl.bindVertexArray(b.vao); gl.drawArrays(gl.TRIANGLES, 0, b.count); drawn++;
   }
   facade?.draw(pose,w,h,focal);
+  if(hosted && parent.SphereAir){
+    const runtime=parent.SphereAir,marsh=frameElement?.dataset.locationId?.includes('marsh');
+    const kind=marsh?'rustwater-marsh':'sideways-city';
+    const air=runtime.airCamera(airMemory,kind,pose,runtime.time(),{source:[40,1,-20],direct:light.direct??1,weather:!runtime.disabled});
+    runtime.drawAir(gl,air.field,{eye:air.eye,right,up,forward:f,focal:[focal*h/w,focal],depth:[1,Math.log2(400001)]});
+  }
   if(hosted)parent.SphereFieldCamera?.submit(canvas);
   frames++; if (resolveReady && frames>=3 && !facade?.pending) {
     if(facade?.error)rejectReady(facade.error);else resolveReady();
@@ -277,8 +285,8 @@ function ascend(options) {
 }
 let resolveArrived; const arrived = new Promise(r => { resolveArrived = r; });
 function arriveFromAir(keep, fromM, hold, viaBlind) {
-  const to = { eastM: 0, northM: -150, altitudeM: 60, yaw: 0, pitch: -.32, mode: 'flight' }, high = fromM > 2400;
-  const from = high ? { ...to, northM: -1650, altitudeM: Math.min(fromM, 4e6), pitch: -1.5, yaw: to.yaw - 1.6 } :   // and turns as it comes down
+  const to = { eastM: 0, northM: -150, altitudeM: cityStreetHeightM, ...cityApproachView(cityStreetHeightM), mode: 'flight' }, high = fromM > 2400;
+  const from = high ? { ...to, northM: -1650, altitudeM: Math.min(fromM, 4e6), ...cityApproachView(fromM,fromM) } :
     { ...to, northM: -5200, altitudeM: 2400, pitch: -.42 };
   pose = { ...from }; status('On approach.');
   // From a great height the descent starts at full pace (the host's picture was already falling) and settles at the end.

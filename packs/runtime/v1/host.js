@@ -19,7 +19,13 @@ export class PackHost {
   if(activeHosts.has(this.win))throw Error('Another pack is already resident in this document');activeHosts.set(this.win,this);
   try{this.assets=await verifyAssets(this.manifest,this.base,{fetcher,digest,signal:this.abort.signal});if(this.status==='disposed')return;
    const module=await loader(new URL(this.manifest.entry,this.base));if(this.status==='disposed')return;if(typeof module.mountPack!=='function')throw Error('Pack has no scene adapter');
-   this.status='mounting';this.adapter=module.mountPack(this);if(!this.adapter?.snapshot||!this.adapter?.dispose)throw Error('Incomplete pack lifecycle adapter');
+   let prepared;
+   if(module.preparePack){
+     this.listen(this.win,'pagehide',()=>{if(!this.adapter)this.dispose();});
+     prepared=await module.preparePack(this);
+     if(this.status==='disposed')return;
+   }
+   this.status='mounting';this.adapter=module.mountPack(this,prepared);if(!this.adapter?.snapshot||!this.adapter?.dispose)throw Error('Incomplete pack lifecycle adapter');
    this.status='ready';this.doc.getElementById('packLoading').hidden=true;this.doc.getElementById('packLifecycle').textContent='Meadow ready · saves stay in this browser';
    this.listen(this.win,'pagehide',()=>{try{this.checkpoint();}finally{this.dispose();}});
    this.listen(this.win,'pageshow',e=>{if(e.persisted&&this.status==='disposed')this.win.location.reload();});

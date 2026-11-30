@@ -4,11 +4,14 @@ import {ZonePreparation} from '../../runtime/v1/preparation.js';
 import {createFacility,DATUM_M} from './facility.js';
 import {initialState,saveState,parseState,address,interact,canInteract,approachPose,boundedPitch} from './model.js';
 import {IndustryRenderer} from './renderer.js';
+import {prepareFieldGraphics} from './field-view.js';
 import {walkingContent} from './plant.js';
 import {transfer,transferPlace,barAt} from './transfer.js';
+import {millPlace} from './mill-site.js';
 import {connectMill} from './mill-panel.js';
 import {roofAbove, escapeFromCover} from './ascent.js';
 import {createVeil,veilAt} from '../../kit/veil.js';
+import {advanceApproach,limitApproach} from '../../kit/approach-motion.mjs';
 import {ascentShape,arrivalShape,advance,heightAt} from '../../kit/flight.js';
 // 1.4.1 (from 1.4.0): this pack implements the Sphere biome contract (sphere-biome/1) so the Observatory can
 // fly into and out of it without a cut. 1.0.0 is unchanged beside it (1.1.0 and 1.2.0 are the
@@ -18,8 +21,16 @@ import {ascentShape,arrivalShape,advance,heightAt} from '../../kit/flight.js';
 const AIR={profile:'works-vapour',haze:[],blind:{baseM:7000,topM:8500,edgeM:700}};
 const quantile=(a,p)=>{const b=a.filter(Number.isFinite).sort((x,y)=>x-y);return b.length?b[Math.min(b.length-1,Math.floor(b.length*p))]:null;};
 const stats=values=>({median:quantile(values,.5),p95:quantile(values,.95),worst:values.filter(Number.isFinite).length?Math.max(...values.filter(Number.isFinite)):null});
-export function mountPack(host){
- const $=id=>document.getElementById(id),canvas=$('world'),lease=host.trackContext(canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:true}));
+export async function preparePack(host){
+ if(!window.frameElement?.dataset.worldKey)return;
+ const gl=document.getElementById('world').getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:true});
+ const lease=host.trackContext(gl);
+ gl.canvas.dataset.compilingPrograms='true';
+  try{return {lease,programs:await prepareFieldGraphics(gl,host.abort.signal)};}
+  finally{delete gl.canvas.dataset.compilingPrograms;}
+}
+export function mountPack(host,prepared){
+ const $=id=>document.getElementById(id),canvas=$('world'),lease=prepared?.lease??host.trackContext(canvas.getContext('webgl2',{alpha:!!window.frameElement?.dataset.worldKey,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:true}));
  let state=initialState(),bookmark=structuredClone(state),saveRejected=null;const facility=createFacility(state.config),keys=new Set(),motion={speedMps:0};
  // 1.4.1: the ground is the water works and, around it, the pods (pod.js, plant.js). What stops a walker is the water works' own
  // account inside its hex and, in any other hex of a pod, that plant's list of solids. On the boulevards between districts the ground is open.
@@ -45,21 +56,21 @@ export function mountPack(host){
  // Arrival is a one-time visit command. Reload must continue the checkpoint.
  if(arrival){entryURL.searchParams.delete('arrival');history.replaceState(null,'',entryURL.href);}
  const preparation=new ZonePreparation(new URL('prepare-worker.js',import.meta.url),{build:state.config,maxResident:4,maxPacketBytes:2097152});
- let renderer;try{renderer=new IndustryRenderer(canvas,facility,preparation,lease);}catch(e){preparation.dispose();throw e;}
+ let renderer;try{renderer=new IndustryRenderer(canvas,facility,preparation,lease,!!stage,prepared?.programs);renderer.horizontalFov=stage?parent.SphereApp.getState().fov:null;}catch(e){preparation.dispose();throw e;}
  let disposed=false,last=0,frame=0,hudTime=0,drag=null,tour=null,overview=null,liftTime=0,measurement=null,recording=null,recordingURL=null;
  // Contract state. A script moves the eye; `keep` is the place last stood in, which is what gets saved
  // while a script runs and afterwards until the controls are taken.
- let script=null,held=null,drawn=0,resolveReady,resolveArrived;const ready=new Promise(r=>resolveReady=r),arrived=new Promise(r=>resolveArrived=r),veil=createVeil(document,AIR.blind,AIR.profile);
+ let script=null,held=null,drawn=0,resolveReady,resolveArrived;const ready=new Promise(r=>resolveReady=r),arrived=new Promise(r=>resolveArrived=r),veil=createVeil(document,stage?null:AIR.blind,AIR.profile);
  const kept=()=>{const k=script?.keep??held;return k?{...state,pose:{...k}}:state;};
- function stepScript(dt){const sc=script;if(sc.held)return;const {pos:e,alt:ea,done:over}=advance(sc,dt),p=state.pose;
+ function stepScript(dt){const sc=script;if(sc.held)return;const {pos:e,alt:ea,done:over}=sc.braking?advanceApproach(sc,dt,state.pose,renderer.airMemory?.field):advance(sc,dt),p=state.pose;
   for(const k of ['eastM','northM','yaw','pitch'])p[k]=sc.from[k]+(sc.to[k]-sc.from[k])*e;
-  p.altitudeM=DATUM_M+heightAt(sc.from.altitudeM-DATUM_M,sc.to.altitudeM-DATUM_M,ea);p.mode='flight';
+  p.altitudeM=sc.braking?sc.from.altitudeM+(sc.to.altitudeM-sc.from.altitudeM)*ea:DATUM_M+heightAt(sc.from.altitudeM-DATUM_M,sc.to.altitudeM-DATUM_M,ea);p.mode='flight';
   if(over){if(sc.next){script=sc.next();return;}script=null;held=sc.keep;sc.done(sc.result);}}
  if(arrival==='air'){   // from the air: optionally from the middle of its own blind, optionally held until begin()
-  const q=entryURL.searchParams,arg=q.get('fromM'),viaBlind=arg==='blind',fromH=viaBlind?(AIR.blind.baseM+AIR.blind.topM)/2:Math.max(2400,Number(arg)||2400),to=approachPose(facility),keep={...state.pose};
+  const q=entryURL.searchParams,arg=q.get('fromM'),viaBlind=arg==='blind',fromH=viaBlind?(AIR.blind.baseM+AIR.blind.topM)/2:Math.max(2400,Number(arg)||2400),to=q.get('mill')==='R1'?{...millPlace(),altitudeM:DATUM_M+3.2,mode:'flight'}:approachPose(facility),keep={...state.pose};
   const from={...to,eastM:to.eastM-Math.sin(to.yaw)*1500,northM:to.northM+Math.cos(to.yaw)*1500,altitudeM:DATUM_M+fromH,pitch:-1.5,yaw:to.yaw-1.6};
   const shape=viaBlind?arrivalShape(fromH,to.altitudeM-DATUM_M,AIR.blind):null;
-  state.pose={...from};script={from,to,keep,t:0,seconds:15,done:r=>{status('Arrived above the water works · Q descends, F lands.');resolveArrived(r);},result:'arrived',interruptible:false,shape,held:q.get('hold')==='1'};
+  state.pose={...from};script={from,to,keep,t:0,seconds:15,done:r=>{status('Arrived above the water works · Q descends, F lands.');resolveArrived(r);},result:'arrived',braking:!!stage,interruptible:!!stage,shape,held:q.get('hold')==='1'};
  }else resolveArrived('ground');
  const metrics=[],events=[],trace=[],measurements=[],glErrors=[];
  const event=(type,detail={})=>{events.push({type,frame,pose:{...state.pose},...detail});if(events.length>512)events.shift();};
@@ -68,7 +79,7 @@ export function mountPack(host){
  const persist=()=>{if(geographic?.active===false)return;if(saveRejected)throw Error('The previous save needs an explicit repair or import: '+saveRejected);host.storage.write({state:saveState(kept()),bookmark:saveState(bookmark)});};
  // A rejected save is never replaced on exit. A portable new save remains possible.
  function snapshot(){if(saveRejected)throw Error('Previous Industry save rejected: '+saveRejected);return {state:saveState(kept()),bookmark:saveState(bookmark)};}
- const clearKeys=()=>{keys.clear();drag=null;motion.speedMps=0;};
+ const clearKeys=()=>{keys.clear();drag=null;motion.speedMps=0;motion.commandMps=0;};
  function download(blob,name){const a=document.createElement('a'),url=host.objectURL(blob);a.href=url;a.download=name;document.body.append(a);a.click();a.remove();host.delay(()=>host.revokeURL(url),1000);}
  function resize(){
   const frame=window.frameElement,bar=frame?.dataset.worldKey&&frame.parentElement?.firstElementChild;
@@ -122,6 +133,15 @@ export function mountPack(host){
  // Scripted lift-off. With o.handoff and a height inside the blind it rises beneath the ordinary sky
  // and spends its last seconds climbing as the cloud gathers. It never moves the saved place.
  // Is there a roof over this place, above the eye? The water works hall, or a roofed unit of a plant.
+ function pilotSpeed(base,dt,flight){
+  const wanted=stage.movementSpeed(base,dt,flight),p=state.pose;
+  const key=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
+  const right=key('KeyD','KeyA'),forward=key('KeyW','KeyS'),rise=key('KeyE','KeyQ');
+  const c=Math.cos(p.yaw),s=Math.sin(p.yaw),tilt=Math.cos(p.pitch);
+  const dir=[right*c+forward*s*tilt,rise+forward*Math.sin(p.pitch),right*s-forward*c*tilt];
+  const len=Math.hypot(...dir);
+  return len?limitApproach(p,dir.map(v=>v/len),wanted,dt,motion,content.support,content.blocked,renderer.airMemory?.field):0;
+ }
  const roofOver=(e,n,alt)=>roofAbove(facility,plantAt,e,n,alt);
  // Scripted lift-off. Under a roof it first glides out, level, to the nearest open sky; then it climbs.
  function ascend(options){if(script||measurement)return Promise.resolve('taken-over');tour=overview=null;liftTime=0;clearKeys();
@@ -136,10 +156,10 @@ export function mountPack(host){
    if(out){const from={...state.pose},to={...state.pose,...out};script={from,to,keep,t:0,seconds:Math.max(1.5,Math.hypot(to.eastM-from.eastM,to.northM-from.northM)/7),done,result:'revealed',interruptible:true,shape:null,next:climb};event('contract-ascent-from-cover');}
    else script=climb();});}
  window.SphereBiome={contract:'sphere-biome/1',id:'infinite-industry',version:'1.4.1',ready,arrived,
-  pose:()=>({...state.pose,altitudeM:state.pose.altitudeM-DATUM_M}),   // height above the works' ground
+  flightFocal:()=>renderer.field.focal??1.428148,pose:()=>({...state.pose,altitudeM:state.pose.altitudeM-DATUM_M}),   // height above the works' ground
   ascend,begin(){if(script?.held)script.held=false;return arrived;},save(){try{persist();return true;}catch{return false;}},
-  dispose(){window.dispatchEvent(new Event('pagehide'));},air:()=>structuredClone(AIR),
-  inspect:()=>({veil:+veilAt(AIR.blind,state.pose.altitudeM-DATUM_M).toFixed(3),frames:frame,scripted:!!script,held:!!script?.held,lod:metrics[metrics.length-1]?.lod??null,drawCalls:metrics[metrics.length-1]?.drawCalls??null})};
+  dispose(){window.dispatchEvent(new Event('pagehide'));},air:()=>({...structuredClone(AIR),blind:stage?null:AIR.blind}),
+  inspect:()=>({display:renderer.output?.inspect(),light:renderer.light,fov:renderer.field.horizontalFov,gpu:metrics.at(-1)?.gpuResolved,geometryBytes:renderer.info?.ownedGpuBufferBytes,air:renderer.airMemory?.reading,ready:preparation.resident.size>0,veil:+veilAt(stage?null:AIR.blind,state.pose.altitudeM-DATUM_M).toFixed(3),frames:frame,scripted:!!script,held:!!script?.held,lod:metrics[metrics.length-1]?.lod??null,drawCalls:metrics[metrics.length-1]?.drawCalls??null})};
  $('exportEvidence').onclick=()=>download(new Blob([JSON.stringify(inspect(),null,2)],{type:'application/json'}),'Sphere-Infinite-Industry-II001-evidence.json');
  function finishRecording(){if(!recording)return;const active=recording;recording=null;$('record').textContent='Record walking route';active.stop();}
  $('record').onclick=()=>{if(measurement)return;if(recording){finishRecording();return;}if(!canvas.captureStream||typeof MediaRecorder==='undefined'){status('Recording unavailable in this browser.');return;}
@@ -163,13 +183,13 @@ export function mountPack(host){
   const collisionStart=performance.now();let moved={colliding:false};
   if(!measurement){if(state.processPlaying)state.processTime+=dt;state.transition=Math.min(1,state.transition+dt*.22);
    const turn=Math.PI/4*dt;state.pose.yaw+=((keys.has('ArrowRight')||keys.has('KeyX')?1:0)-(keys.has('ArrowLeft')||keys.has('KeyZ')?1:0))*turn;state.pose.pitch=boundedPitch(state.pose.pitch+((keys.has('ArrowUp')?1:0)-(keys.has('ArrowDown')?1:0))*turn);
-   if(script)stepScript(dt);else if(tour&&!tour.paused)moved=walkTour(dt);else if(overview)moved=flyOverview(dt);else if(liftTime>0){liftTime-=dt;moved=moveOnSupport(state,new Set(['KeyE']),dt,content,motion);}else{motion.resolveSpeed=stage?.movementSpeed;moved=moveOnSupport(state,keys,dt,content,motion);motion.resolveSpeed=null;}
+   if(script)stepScript(dt);else if(tour&&!tour.paused)moved=walkTour(dt);else if(overview)moved=flyOverview(dt);else if(liftTime>0){liftTime-=dt;moved=moveOnSupport(state,new Set(['KeyE']),dt,content,motion);}else{motion.resolveSpeed=stage?pilotSpeed:null;moved=moveOnSupport(state,keys,dt,content,motion);motion.resolveSpeed=null;}
   }
   const collisionMs=performance.now()-collisionStart,prepareStart=performance.now(),sharedFrame=host.stage.follow(state.pose,state.processTime);
   const wanted=facility.zones.map(z=>({id:z.id,d:Math.hypot(z.worldCenter[0]-state.pose.eastM,z.worldCenter[1]-state.pose.northM)-z.radius})).filter(z=>z.d<100&&state.pose.altitudeM<DATUM_M+100).sort((a,b)=>a.d-b.d||a.id.localeCompare(b.id)).map(z=>z.id);preparation.update(wanted);
   const prepareMs=performance.now()-prepareStart,gl=renderer.gl,ext=renderer.ext,query=ext&&renderer.queries.length<8?gl.createQuery():null;if(query)gl.beginQuery(ext.TIME_ELAPSED_EXT,query);
   mill.step(rawDt);const m=renderer.drawIndustry(state,sharedFrame,mill.view);veil.draw(state.pose.altitudeM-DATUM_M,t);if(window.frameElement?.dataset.worldKey)parent.SphereFieldCamera?.submit(canvas);if(++drawn===3)resolveReady();if(query){gl.endQuery(ext.TIME_ELAPSED_EXT);renderer.queries.push({query,frame:renderer.frame});}
-  stage?.presentCamera?.(window,window.SphereBiome.pose(),canvas.width/canvas.height,1.428148);
+  stage?.presentCamera?.(window,window.SphereBiome.pose(),canvas.width/canvas.height,renderer.field.focal);
   if(frame%120===0){let code;while((code=gl.getError())!==gl.NO_ERROR){glErrors.push({frame,code});if(glErrors.length>32)throw Error('WebGL errors in industrial scene');}}
   const row={frame,intervalMs:rawDt*1000,collisionMs,prepareMs,motionPreparationMs:m.motionPreparationMs,workerBuildMs:preparation.lastBuildMs,renderCpuMs:m.renderCpuMs,uploadCpuMs:m.uploadCpuMs,gpuResolved:m.gpuResolved??[],drawCalls:m.drawCalls,triangles:m.triangles,gpuBufferBytes:m.gpuBytes,gpuTextureBytes:0,uploadBytes:m.uploadBytes,lod:m.lod,residentZones:m.residentZones,origin:sharedFrame.origin,pose:{...state.pose},collision:!!moved.colliding,ready:true};
   metrics.push(row);if(metrics.length>900)metrics.shift();if((recording||tour)&&trace.length<18000)trace.push(row);

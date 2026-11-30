@@ -39,6 +39,8 @@ const {chromium}=require('playwright'),{session,executable}=require('./support/b
     const before=at(edge.start-.002/state.radius),after=at(edge.start+.002/state.radius);
     if(!await SphereStageFrame.walkGround(before)||!await SphereStageFrame.crossWalkingEdge(before.q,after.q,before.forward))throw Error('Could not enter the uninstalled passage');
     const api=document.querySelector('#stageFrame iframe').contentWindow.SphereBiome;
+    const light=api.inspect().light;
+    if(!Number.isFinite(light?.direct)||light.exposure?.length!==4||!light.exposure.every(Number.isFinite))throw Error('The first passage frame has invalid sunlight');
     if(!await api.walkTunnel(1000001/3.3))throw Error('Could not leave the uninstalled passage');
     const s=SphereApp.getState(),q=SphereMath.norm(s.position);
     return {floor:s.walkMode&&s.walkSurface,owner:'main-'+SphereWorld.sample(q,s).id,expected:edge.gate.far.id,installed:SphereBiomeLibrary.installed().length};

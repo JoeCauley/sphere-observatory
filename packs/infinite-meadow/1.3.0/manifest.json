@@ -77,7 +77,7 @@
   "budgets": {
     "residentInstances": 1,
     "gpuBufferBytes": 8388608,
-    "gpuTextureBytes": 100352,
+    "gpuTextureBytes": 67108864,
     "stageCells": 81,
     "sourceBytes": 2097152
   },
@@ -85,13 +85,13 @@
   "assets": [
     {
       "path": "app.js",
-      "bytes": 50916,
-      "sha256": "7c188de4ccbac8436203ac22bdebc5af16695804438527bea2285bb17bb2150d"
+      "bytes": 52153,
+      "sha256": "6de3095cade55f36277aed1b716caa22f23afe5c9515d0923c32b90d18f86b9a"
     },
     {
       "path": "atlas-lease.js",
-      "bytes": 1986,
-      "sha256": "852e214dceb53bb6ee9a942f0ffe9e675289fd43e2cf0c3a2467b334fee1b32b"
+      "bytes": 2029,
+      "sha256": "bb08ad1453288f969e46d611d7c558b9598066b3a34562dc3da965b06aca4766"
     },
     {
       "path": "coordinates.js",
@@ -155,8 +155,8 @@
     },
     {
       "path": "model.js",
-      "bytes": 18355,
-      "sha256": "24ed8f90969239cc392beec666f8f68376faf76f09e542be63ccc1448b083a25"
+      "bytes": 18528,
+      "sha256": "82278585c04e70799ba8ed001d7cd583fcc771e0105484913ce4e88f3135637d"
     },
     {
       "path": "pack.css",
@@ -170,8 +170,8 @@
     },
     {
       "path": "renderer.js",
-      "bytes": 36933,
-      "sha256": "4104c8dd4a540bafc90da9728e5508284773f8712d2640a52440f91ec5469346"
+      "bytes": 39674,
+      "sha256": "1eb41ae7413f0e5f8cc9d43f54d551d148fa543409b8598f75357e72850dd73f"
     },
     {
       "path": "style.css",
@@ -293,6 +293,36 @@
       "path": "../../border-transport/0.10.0/edges.mjs",
       "bytes": 5516,
       "sha256": "84481ca8cf4d3a83360357dc62bb4e5d45a19b8f4e3deeafb09744b2ab2254e7"
+    },
+    {
+      "path": "../../kit/approach-motion.mjs",
+      "bytes": 3402,
+      "sha256": "68ac6ac3014bf1b975b5007317f551f7b59fe29b710cbc2895e07714afe5212a"
+    },
+    {
+      "path": "../../kit/air-camera.mjs",
+      "bytes": 786,
+      "sha256": "8641542646df1c078cec57502e7328042e55f289a6a7a22b9b0eff739aef2dab"
+    },
+    {
+      "path": "../../kit/air-volume.mjs",
+      "bytes": 4203,
+      "sha256": "a159a29d60697e908294a84389411ab4f5932019b841e6baaabf9d46b0d0c6a4"
+    },
+    {
+      "path": "../../kit/local-air.mjs",
+      "bytes": 4989,
+      "sha256": "892873e775f7bfe2b47d0174f05d72eca0502ac0b47cd35cd178b8c901964ee9"
+    },
+    {
+      "path": "../../kit/field-display.mjs",
+      "bytes": 2052,
+      "sha256": "2366bf5cd00ab4289c74e3374b374665343658a7830e3d3547c7d93399ceb065"
+    },
+    {
+      "path": "../../kit/parallel-program.mjs",
+      "sha256": "6f3ed46ef26f8a0aa0f9212cf7cbdc5a5566f7871584c40f777d418b8def890c",
+      "bytes": 2268
     }
   ]
 }

@@ -47,3 +47,14 @@ export async function linkProgram(gl, vertex, fragment, signal) {
     releaseShaders();
   }
 }
+
+export async function linkPrograms(gl,recipes,signal){
+  const results=await Promise.allSettled(recipes.map(([vertex,fragment])=>linkProgram(gl,vertex,fragment,signal)));
+  const failure=results.find(r=>r.status==='rejected');
+  if(failure || signal?.aborted){
+    for(const r of results)if(r.status==='fulfilled')gl.deleteProgram(r.value);
+    if(failure)throw failure.reason;
+    signal.throwIfAborted();
+  }
+  return results.map(r=>r.value);
+}

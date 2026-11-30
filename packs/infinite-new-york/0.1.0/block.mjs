@@ -1,5 +1,5 @@
 import {meshBuilder} from './mesh.mjs';
-import {origin} from './address.mjs';
+import {origin,sidewalk} from './address.mjs';
 
 export const eyeHeight=1.67, bodyRadius=.24;
 const chalk='#ded7bf', cream='#e7d8b5', metal='#555d56', frame='#605c51', green='#375c52';
@@ -202,9 +202,58 @@ export function floorAt(floors,x,z) {
   for(const b of floors)if(x>=b.x0&&x<=b.x1&&z>=b.z0&&z<=b.z1)h=Math.max(h,b.y1);
   return h;
 }
-export function blocks(colliders,x,z,feet,chair) {
-  const head=feet+eyeHeight+.07;
+export function blocks(colliders,x,z,feet,chair,clearance=0) {
+  const head=feet+eyeHeight+.07,radius=bodyRadius+clearance;
   for(const b of colliders)if(b.y1>feet+.06&&b.y0<head&&
-    x>b.x0-bodyRadius&&x<b.x1+bodyRadius&&z>b.z0-bodyRadius&&z<b.z1+bodyRadius)return true;
-  return chair&&feet<chair.y+1&&head>chair.y&&Math.abs(x-chair.x)<bodyRadius+.235&&Math.abs(z-chair.z)<bodyRadius+.25;
+    x>b.x0-radius&&x<b.x1+radius&&z>b.z0-radius&&z<b.z1+radius)return true;
+  return chair&&feet<chair.y+1&&head>chair.y&&Math.abs(x-chair.x)<radius+.235&&Math.abs(z-chair.z)<radius+.25;
+}
+
+export function openToSky(colliders,x,z,feet) {
+  return !colliders.some(b=>b.y1>feet+.06 && x>b.x0-bodyRadius && x<b.x1+bodyRadius &&
+    z>b.z0-bodyRadius && z<b.z1+bodyRadius);
+}
+
+// Search the walkable floor around the apartment, then join waypoints only
+// when the whole body can sweep the segment, including its steps and door.
+export function departureWalk({floors,colliders},pose,chair) {
+  const start={x:pose.eastM,z:pose.northM},goal={x:sidewalk.eastM,z:sidewalk.northM};
+  if(openToSky(colliders,start.x,start.z,pose.altitudeM-eyeHeight))return [];
+  const spacing=.30,reach=16;
+  if(Math.hypot(start.x-goal.x,start.z-goal.z)>reach)return null;
+  function clear(a,b,clearance=0){
+    const steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.10));
+    let floor=floorAt(floors,a.x,a.z);
+    for(let i=1;i<=steps;i++){
+      const x=a.x+(b.x-a.x)*i/steps,z=a.z+(b.z-a.z)*i/steps,next=floorAt(floors,x,z);
+      if(Math.abs(next-floor)>.30 || blocks(colliders,x,z,next,chair,clearance))return false;
+      floor=next;
+    }
+    return true;
+  }
+  const queue=[{...start,i:0,j:0,parent:null}],visited=new Set(['0/0']);
+  for(let k=0;k<queue.length;k++){
+    const node=queue[k];
+    if(Math.hypot(node.x-goal.x,node.z-goal.z)<1 && clear(node,goal)){
+      const route=[goal];
+      for(let p=node;p;p=p.parent)route.unshift(p);
+      const waypoints=[];
+      for(let i=0;i<route.length-1;){
+        let end=route.length-1;
+        // A diagonal shortcut needs room for the walker's axis-by-axis steps
+        // at every frame rate. Tight doorways can still use the cardinal path.
+        while(end>i+1 && !clear(route[i],route[end],.09))end--;
+        waypoints.push({x:route[end].x,z:route[end].z});i=end;
+      }
+      return waypoints;
+    }
+    for(const [di,dj] of [[0,1],[1,0],[-1,0],[0,-1]]){
+      const i=node.i+di,j=node.j+dj,key=i+'/'+j;
+      if(visited.has(key))continue;
+      const next={x:start.x+i*spacing,z:start.z+j*spacing,i,j,parent:node};
+      if(Math.hypot(next.x-goal.x,next.z-goal.z)>reach || !clear(node,next))continue;
+      visited.add(key);queue.push(next);
+    }
+  }
+  return null;
 }

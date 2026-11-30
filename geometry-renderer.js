@@ -40,9 +40,14 @@ function visible(mesh,s,b,aspect){
 const vertex=`#version 300 es
 precision highp float;
 layout(location=0)in vec3 position;layout(location=1)in vec3 normal;layout(location=2)in vec3 albedo;layout(location=3)in float material;layout(location=4)in float emission;
-uniform vec3 uOriginRelative,uMeshX,uMeshY,uMeshZ,uForward,uRight,uUp;uniform float uFov;uniform vec2 uResolution;
+uniform float uGroveTime;uniform vec3 uOriginRelative,uMeshX,uMeshY,uMeshZ,uForward,uRight,uUp;uniform float uFov;uniform vec2 uResolution;
 out vec3 vRelative,vNormal,vAlbedo,vLocal,vLocalNormal;flat out float vMaterial,vEmission;
-void main(){vec3 p=uOriginRelative+position.x*uMeshX+position.y*uMeshY+position.z*uMeshZ;vRelative=p;vNormal=normal.x*uMeshX+normal.y*uMeshY+normal.z*uMeshZ;vLocalNormal=normal;vAlbedo=albedo;vMaterial=material;vEmission=emission;vLocal=position;float z=dot(p,uForward),t=tan(uFov*.5);gl_Position=vec4(dot(p,uRight)/t,dot(p,uUp)/t*uResolution.x/uResolution.y,z-.00002,z);}
+void main(){
+ vec3 pos=position;float phase=mod(uGroveTime,3.2);
+ if(material==-21.){float free=albedo.r*albedo.r;if(emission<0.)free*=1.-smoothstep(.65,1.,albedo.r);float w=sin(.81*uGroveTime+emission*6.2)+.26*sin(2.4*uGroveTime+emission*11.);
+  pos.x+=.000052*free*w;pos.z+=.000029*free*sin(.67*uGroveTime+emission*4.);pos.y+=.000024*free*w;}
+ if(material==-24.){float t=clamp((phase-.92)/sqrt(2.*emission/9.81),0.,1.);pos.y-=.001*emission*t*t;}
+ vec3 p=uOriginRelative+pos.x*uMeshX+pos.y*uMeshY+pos.z*uMeshZ;vRelative=p;vNormal=normal.x*uMeshX+normal.y*uMeshY+normal.z*uMeshZ;vLocalNormal=normal;vAlbedo=albedo;vMaterial=material;vEmission=emission;vLocal=position;float z=dot(p,uForward),t=tan(uFov*.5);gl_Position=vec4(dot(p,uRight)/t,dot(p,uUp)/t*uResolution.x/uResolution.y,z-.00002,z);}
 `;
 function terrainFragment(){
   const fragment=SphereShaders.geometryFragment||SphereShaders.fragment,sharedBase=fragment.slice(0,fragment.lastIndexOf('void main(){')).replace('in vec2 vUV;',''),shared=sharedBase+(sharedBase.includes('uniform int uMeadowMaterialRevision;')?'':'\nuniform int uMeadowMaterialRevision;vec3 meadowGroundLighting(vec3 radiance,vec3 delta,float direct,vec3 fill){return radiance;}\nvec3 meadowGroundNormal(vec3 n,vec3 delta){return n;}float meadowGroundSpec(vec3 delta,vec3 n,vec3 v,float direct){return 0.;}\n');
@@ -50,7 +55,7 @@ function terrainFragment(){
   const regionSource=shared.includes('vec3 installedBiomeMaterial(')?'':atlas?SphereBiomeSurface.glsl(atlas):'vec3 installedBiomeMaterial(vec3 c,vec3 q,vec3 delta,float p,float d){return c;}';
   return shared+regionSource+`
 in vec3 vRelative,vNormal,vAlbedo,vLocal,vLocalNormal;flat in float vMaterial,vEmission;
-uniform float uSiteLight,uDetailFeature,uPixelFocal,uGroundPatchRadius;uniform int uMaterialPlate,uStructureMaterial,uConnectedGround;uniform vec3 uMaterialOffset,uMaterialX,uMaterialY,uMaterialZ;uniform vec3 uSiteFill;
+uniform float uGroveTime;uniform float uSiteLight,uDetailFeature,uPixelFocal,uGroundPatchRadius;uniform int uMaterialPlate,uStructureMaterial,uConnectedGround;uniform vec3 uMaterialOffset,uMaterialX,uMaterialY,uMaterialZ;uniform vec3 uSiteFill;
 vec3 fieldGround(int id,vec3 p,float footprint){vec3 col=WORLD_ALBEDO[id];float n=noise(p*35.)*.60+noise(p*110.)*.4;
  if(id==0||id==1)col=mix(vec3(.032,.024,.013),col*.85,n);
  else if(id==4)col=mix(col*.55,col*1.45,n);
@@ -59,6 +64,27 @@ vec3 fieldGround(int id,vec3 p,float footprint){vec3 col=WORLD_ALBEDO[id];float 
  if(id==5){vec2 tile=p.xz/.012;float seams=panelLine(tile,max(.0001,footprint/.012));col*=1.-seams*.65;}
  if(id==8||id==9){float veins=pow(1.-abs(noise(p*400.)*2.-1.),16.);col+=WORLD_ALBEDO[id]*veins*.5*small;}
  return col;}
+float groveCascade(vec3 relative,vec3 n,int cascade){
+ float extent=cascade==0?uShadowScale.x:uShadowScale.y,texel=2.*extent/uShadowScale.w;
+ float nl=clamp(dot(n,-uShadowRay),0.,1.);
+ vec3 p=relative-uShadowCentre[cascade]+n*texel*(.22+.60*(1.-nl));
+ vec2 uv=vec2(dot(p,uShadowRight),dot(p,uShadowUp))/(2.*extent)+.5;
+ float receiver=dot(p,uShadowRay)/(2.*uShadowScale.z)+.5-texel*.12/(2.*uShadowScale.z);
+ vec2 px=uv*uShadowScale.w-.5,origin=(floor(px)+.5)/uShadowScale.w,offset=vec2(1./uShadowScale.w,0.);
+ vec2 f=fract(px);f=f*f*(3.-2.*f);
+ vec4 lit=step(vec4(receiver),vec4(shadowFetch(origin,cascade),shadowFetch(origin+offset,cascade),shadowFetch(origin+offset.yx,cascade),shadowFetch(origin+offset.xx,cascade)));
+ return mix(mix(lit.x,lit.y,f.x),mix(lit.z,lit.w,f.x),f.y);
+}
+float groveShadow(vec3 relative,vec3 n){
+ if(uLocalShadowQuality==0)return 1.;
+ if(uShadowScale.x>=.12)return structureShadow(relative,n);
+ vec3 p=relative-uShadowCentre[0],q=relative-uShadowCentre[1];
+ float a=max(abs(dot(p,uShadowRight)),abs(dot(p,uShadowUp)))/uShadowScale.x,b=max(abs(dot(q,uShadowRight)),abs(dot(q,uShadowUp)))/uShadowScale.y;
+ if(b>=1.)return 1.;
+ float shade=a<1.?groveCascade(relative,n,0):1.;
+ if(a>.86)shade=mix(shade,groveCascade(relative,n,1),smoothstep(.86,1.,a));
+ return mix(shade,1.,smoothstep(.88,1.,b));
+}
 // Local metres retain bark and fallen-leaf scale on an AU-sized shell after a rebase.
 vec3 jungleFinish(vec3 albedo,vec3 delta,float material,float footprint){
  vec3 m=uAnchor[9]+delta*1000.;
@@ -92,6 +118,7 @@ vec3 jungleFinish(vec3 albedo,vec3 delta,float material,float footprint){
 // owner through the material blend; stippled holes expose a different depth
 // and break both collision agreement and the weather's receiving surface.
 void main(){float distanceKm=length(vRelative);if(uDetailFeature>0.){float coverage=smoothstep(.45,1.2,uDetailFeature*uPixelFocal/max(.00001,distanceKm));if(fract(dot(gl_FragCoord.xy,vec2(.754877666,.569840296)))>coverage)discard;}gl_FragDepth=clamp(log2(1.+distanceKm)/log2(1.+4.*uRadius),0.,1.);if(uMode==2){fragColor=vec4(0.,.75,0.,1.);return;}if(uMode==4||uMode==5){fragColor=vec4(0,0,0,1);return;}vec3 n=normalize(vNormal);if(dot(n,vRelative)>0.)n=-n;vec3 q=normalize(camera()+vRelative/uRadius),delta=vRelative-uN*(uH*uRadius),col=vAlbedo;
+ if(vMaterial==-19.)col.b=.053-.012*clamp((.132-col.r)/.062,0.,1.);
  if(vMaterial>=20.){int id=int(vMaterial)-20;if(uTextureDetail==1&&uHeroReady[id]>.001){vec3 tri=pow(abs(vLocalNormal),vec3(8.));tri/=max(.00001,tri.x+tri.y+tri.z);col=mix(col,sampleSurface(uHeroTex,float(id),vLocal/2.5,tri,dFdx(vLocal)/2.5,dFdy(vLocal)/2.5,false),uHeroReady[id]);}}
  else if(vMaterial== -4.){float fw=max(length(dFdx(vLocal)),length(dFdy(vLocal)));vec3 weights=pow(abs(vLocalNormal),vec3(8.));weights/=max(.00001,weights.x+weights.y+weights.z);float seams=weights.x*panelLine(vLocal.yz/.12,fw/.12)+weights.y*panelLine(vLocal.xz/.12,fw/.12)+weights.z*panelLine(vLocal.xy/.12,fw/.12);col*=.72+.48*noise(vLocal*2.);col*=1.-seams*.55;float fine=weights.x*panelLine(vLocal.yz/.008,fw/.008)+weights.y*panelLine(vLocal.xz/.008,fw/.008)+weights.z*panelLine(vLocal.xy/.008,fw/.008);col*=1.-fine*.2;}
  else if(vMaterial>=13.&&vMaterial<=14.&&uMaterialPlate>=0){vec2 uv=uShadeUVAnchor[uMaterialPlate]+vec2(dot(vRelative,uShadeUVRight[uMaterialPlate]),dot(vRelative,uShadeUVUp[uMaterialPlate]))/1.2;int layer=int(vMaterial)-10;
@@ -102,6 +129,7 @@ void main(){float distanceKm=length(vRelative);if(uDetailFeature>0.){float cover
  // Evaluate the geographic material once for all transition owners. Repeating
  // this large graph in three branches needlessly multiplies cold compilation.
  float geographicBlend=uConnectedGround==1&&vMaterial>=0.&&vMaterial<10.?1.:0.;
+ if(vMaterial==-19.)geographicBlend=vAlbedo.b;
  if(uGroundPatchRadius>0.&&vMaterial>=0.&&vMaterial<20.)geographicBlend=smoothstep(uGroundPatchRadius*.733333333,uGroundPatchRadius,max(abs(vLocal.x),abs(vLocal.z)));
  if(vMaterial== -5.){float broad=noise(vLocal*.018)*.7+noise(vLocal*.061)*.3,groves=noise(vLocal*.9)*.6+noise(vLocal*2.7)*.4;col*=mix(.60,1.75,smoothstep(.30,.76,broad))*(.75+.5*groves);geographicBlend=smoothstep(250.,319.5,max(abs(vLocal.x),abs(vLocal.z)));if(geographicBlend<=.001)geographicBlend=0.;}
  if(geographicBlend>0.){float footprint=max(length(dFdx(delta)),length(dFdy(delta)));vec3 ground=surfaceMaterial(q,delta,footprint,distanceKm);col=mix(col,installedBiomeMaterial(ground,q,delta,footprint/uRadius,distanceKm),geographicBlend);}
@@ -129,11 +157,66 @@ void main(){float distanceKm=length(vRelative);if(uDetailFeature>0.){float cover
 
  float micro=noise(vLocal*400.)*.6+noise(vLocal*1700.)*.4,footprint=max(length(dFdx(vLocal)),length(dFdy(vLocal)));if(uStructureMaterial==0)col*=mix(1.,.90+.20*micro,1.-smoothstep(.001,.005,footprint));
  if(uMeadowMaterialRevision>=2&&(vMaterial== -5.||(vMaterial>=0.&&vMaterial<10.)))n=meadowGroundNormal(n,delta);
- vec3 light=-q;float cosine=max(0.,dot(n,light)),shadow=structureShadow(vRelative,n);vec3 view=-normalize(vRelative),halfway=normalize(light+view);float spec=pow(max(0.,dot(n,halfway)),32.)*.018;if(uPackEnabled==1&&(vMaterial== -5.||(vMaterial>=0.&&vMaterial<10.)))spec=0.;
+ // The botanical mesh supplies folded leaf UVs and each limb's own growth axis.
+ float groveFresnel=0.,waterWave=0.;
+ if(vMaterial==-20.||vMaterial==-18.){
+  float a=(mod(vEmission,128.)/127.-.5)*6.2831853,b=(floor(vEmission/128.)/127.-.5)*3.14159;
+  vec3 axis=vec3(cos(a)*cos(b),sin(b),sin(a)*cos(b));
+  vec3 across=normalize(cross(axis,abs(axis.y)>.94?vec3(1,0,0):vec3(0,1,0)));vec3 binormal=cross(axis,across);
+  vec3 m=vLocal*1000.;vec3 coords=vec3(dot(m,across),dot(m,binormal),dot(m,axis));
+  float fade=1.-smoothstep(.00015,.0012,footprint);
+  float winding=tnoise(coords*vec3(1.8,1.8,.46));float fibre=tnoise(coords*vec3(16.,16.,1.7)+2.*winding);
+  float fine=tnoise(coords*vec3(47.,47.,6.)+winding);float fissure=smoothstep(.38,.64,fibre);
+  col*=.80+.25*winding+fade*(.26*fissure+.13*fine-.12);
+  if(vMaterial==-18.)col=mix(col,vec3(.31,.194,.086)*(.81+.32*fibre),.45);
+  n=normalize(n+.13*fade*(fibre-.48)*normalize(cross(n,abs(n.y)>.88?vec3(1,0,0):vec3(0,1,0))));
+ }else if(vMaterial==-19.){
+  vec3 m=vLocal*1000.;float coarse=tnoise(m*2.1),fine=tnoise(m*22.);
+  col=mix(jungleFinish(col,delta,-19.,footprint)*(.74+.36*coarse+.12*fine),col,vAlbedo.b);
+  n=normalize(n+.12*(1.-vAlbedo.b)*(fine-.5)*normalize(cross(n,vec3(.23,.42,.76))));
+ }else if(vMaterial==-21.){
+  float t=vAlbedo.r,v=(vAlbedo.g-.5)*2.,age=vAlbedo.b;
+  float vein=abs(fract(t*10.5-abs(v)*1.75+.16*sin(t*12.))-.5);
+  float detail=1.-smoothstep(.008,.055,fwidth(t));
+  float rib=(1.-smoothstep(.015,.055+fwidth(v),abs(v)))*detail;
+  float ribs=(1.-smoothstep(.035,.14+fwidth(vein),vein))*detail;
+  col=mix(vec3(.029,.132,.061),vec3(.158,.304,.074),age);
+  col*=.82+.21*(1.-abs(v))+.12*sin(3.8*t)+.055*ribs;
+  col=mix(col,vec3(.245,.345,.115),rib*.68+ribs*.09);
+  col=mix(col,vec3(.29,.19,.065),smoothstep(.81,1.,age)*smoothstep(.68,1.,abs(v))*.65);
+  n=normalize(n+.07*detail*sin(6.2831853*(t*10.5-abs(v)*1.75))*normalize(cross(n,vec3(.41,.29,.72))));
+ }else if(vMaterial==-22.){
+  vec2 uv=vAlbedo.rg;float r=length(uv);float travel=mod(uGroveTime,3.2)-.92-sqrt(2.*vEmission/9.81);
+  float wave=r-1.85*max(travel,0.);float envelope=step(0.,travel)*exp(-8.*abs(wave)-.70*travel);
+  waterWave=envelope*cos(wave*24.);vec2 ripple=uv/max(.12,r)*waterWave*.17;
+  vec3 tx=normalize(cross(n,abs(n.y)>.9?vec3(1,0,0):vec3(0,1,0))),tz=cross(n,tx);
+  n=normalize(n+tx*(ripple.x+.014*sin(uv.y*4.+uGroveTime))+tz*(ripple.y+.012*cos(uv.x*3.-uGroveTime)));
+     vec2 warped=uv+vec2(.021*sin(uv.y*5.+uGroveTime),.018*sin(uv.x*5.-uGroveTime))+.07*ripple;
+   vec2 tile=warped*4.6,cell=floor(tile);
+   float seed=thash(vec3(cell,13.)),other=thash(vec3(cell,23.));
+   vec2 p=fract(tile)-vec2(.27+.45*seed,.29+.40*other);
+   p=mat2(seed,1.-seed,seed-1.,seed)*p;
+   float stone=(1.-smoothstep(.12,.23,length(p*vec2(1.1,1.6))))*smoothstep(.52,.83,other);
+   float shallows=smoothstep(.42,1.05,length(uv/vec2(3.75,3.05)));
+   float sand=tnoise(vec3(warped*11.,1.))*.48+.35*tnoise(vec3(warped*29.,3.));
+   vec3 bed=mix(vec3(.066,.058,.033)+sand*vec3(.084,.065,.035),vec3(.15,.145,.113)*(.64+.56*seed),stone);
+   col=mix(vec3(.024,.074,.061),bed,.19+.74*shallows);groveFresnel=pow(1.-clamp(dot(n,-normalize(vRelative)),0.,1.),3.);
+ }else if(vMaterial==-23.)col*=.68+.34*tnoise(vLocal*8300.);
+ else if(vMaterial==-24.&&mod(uGroveTime,3.2)>=.92+sqrt(2.*vEmission/9.81))discard;
+ vec3 light=-q;float cosine=max(0.,dot(n,light)),shadow=groveShadow(vRelative,n);vec3 view=-normalize(vRelative),halfway=normalize(light+view);float spec=pow(max(0.,dot(n,halfway)),32.)*.018;if(uPackEnabled==1&&(vMaterial== -5.||(vMaterial>=0.&&vMaterial<10.)))spec=0.;
  if(vMaterial== -8.){float rim=pow(1.-max(0.,dot(n,view)),3.);spec=pow(max(0.,dot(n,halfway)),60.)*.65+rim*.055;}
- vec3 radiance=col*(uSiteFill*(.45+.55*max(0.,dot(n,-uN)))+uSiteLight*uLuminosity/max(.01,dot(camera()+vRelative/uRadius,camera()+vRelative/uRadius))*cosine*shadow)+vec3(spec*uSiteLight*shadow)+col*vEmission;
+ vec3 radiance=col*(uSiteFill*(.45+.55*max(0.,dot(n,-uN)))+uSiteLight*uLuminosity/max(.01,dot(camera()+vRelative/uRadius,camera()+vRelative/uRadius))*cosine*shadow)+vec3(spec*uSiteLight*shadow)+col*(vMaterial<=-18.?0.:vEmission);
  // Direct light transmits through a crown and reflects from foliage onto its trunk.
  // Weight both by daylight so the same tree still darkens under a passing Shade.
+ if(vMaterial==-21.)radiance+=col*vec3(.14,.34,.12)*uSiteLight*(.38+.62*(1.-cosine));
+ if(vMaterial==-20.||vMaterial==-18.||vMaterial==-19.)radiance+=col*uSiteLight*.045*(vMaterial==-19.?1.-vAlbedo.b:1.);
+ if(vMaterial==-22.){
+  vec3 reflected=reflect(-view,n);
+  float skylight=.22+.78*pow(.5+.5*dot(reflected,normalize(vec3(.45,.82,.35))),5.);
+  radiance=mix(radiance,vec3(.22,.37,.40)*(.25+.75*uSiteLight)*skylight,.11+.84*groveFresnel);
+  radiance+=vec3(.065,.11,.12)*max(0.,waterWave)*(.35+.65*uSiteLight)+vec3(.25)*pow(max(0.,dot(n,halfway)),140.)*uSiteLight;
+ }
+ if(vMaterial==-24.)radiance=mix(vec3(.060,.16,.17),vec3(.72,.85,.79),.25+.75*pow(1.-abs(dot(n,view)),2.))*(.38+.62*uSiteLight);
  if(vMaterial== -17.)radiance+=col*vec3(.18,.27,.11)*uSiteLight*(1.-.55*cosine)*(.48+.52*shadow);
  if(vMaterial== -16.)radiance+=col*vec3(.085,.105,.055)*uSiteLight;
  if(uMeadowMaterialRevision>=2&&(vMaterial== -5.||(vMaterial>=0.&&vMaterial<10.))){radiance=meadowGroundLighting(radiance,delta,uSiteLight*uLuminosity/max(.01,dot(camera()+vRelative/uRadius,camera()+vRelative/uRadius))*cosine*shadow,uSiteFill*(.45+.55*max(0.,dot(n,-uN))));radiance+=vec3(meadowGroundSpec(delta,n,view,uSiteLight*uLuminosity*shadow));}
@@ -176,6 +259,7 @@ class GeometryRenderer{
   SphereCollection.upload(gl,u,s,[0,0,0]); // Mesh lighting uses uSiteLight/uSiteFill below.
   gl.uniform3fv(u['uAnchor[0]'],[1000000,100000,10000,1000,100,10,1,.1,.01,.001].flatMap(scale=>n.map(x=>((x*s.radius/scale)%256+256)%256)));v('uHeroAnchor',SphereBiomes.heroAnchors(n,s.radius));gl.uniform3fv(u['uBiomeAnchor[0]'],SphereBiomes.anchors(n,s.radius));renderer.biomes?.bindFrame(u);renderer.heroes?.bindFrame(u);renderer.worldTextures?.bind(u);SphereWorld.upload(gl,u,s);
   globalThis.SphereVioletForest?.bindFork?.(gl,u,s,n);
+  gl.uniform1f(u.uGroveTime,s.groveTime??s.time??0);
   renderer.woundTextures?.bind(u,true);renderer.finishes.bind(u,s);renderer.localShadows.bind(u,s);renderer.meadowGround?.bind(u,s);
   if(u.uInstalledBiomes)gl.uniform1i(u.uInstalledBiomes,5);
   const lights=new Map(),lightSources=new Map(),lightKeys=new Map();

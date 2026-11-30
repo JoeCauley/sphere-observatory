@@ -1,3 +1,4 @@
+import {fieldExposure} from '../../kit/surface-exposure.mjs';
 import {surfaceNoise,outfallMaterials} from '../../kit/outfall-wall.mjs';
 import {BOULEVARD_M,DISTRICT_M,HEX_M,LANE_HALF_M} from './pod.js';
 import {DATUM_M} from './facility.js';
@@ -6,14 +7,16 @@ import {PALETTES} from './works.js';
 export const FIELD_OUT=4200,FIELD_IN=2950,DETAIL_OUT=360,DETAIL_IN=215;
 const view=`
 uniform vec3 uCamera,uRight,uUp,uForward;
-uniform float uAspect;
+uniform float uAspect,uFocal;
 vec4 project(vec3 d){
  float z=dot(d,uForward);
- return vec4(dot(d,uRight)*1.428148/uAspect,dot(d,uUp)*1.428148,z*1.00000002-.10,z);
+ return vec4(dot(d,uRight)*uFocal/uAspect,dot(d,uUp)*uFocal,z*1.00000002-.10,z);
 }`;
 export {view as viewProjection};
 const depth=`gl_FragDepth=clamp(log2(1.+length(delta))/log2(1000001.),0.,1.);`;
-const air=`vec3 air(vec3 c,float d){
+const air=`${fieldExposure}uniform bool uHostedAir;uniform float uShadeDirect;
+vec3 air(vec3 c,float d){
+ if(uHostedAir)return c*(.12+.88*uShadeDirect);
  return mix(c,vec3(.47,.55,.54),1.-exp(-d/6400.));
 }`;
 export const meshVertex=`#version 300 es
@@ -158,6 +161,17 @@ void main(){
   float dash=mark(edge,.16,aa)*(1.-smoothstep(2.7,3.+aa,abs(mod(along+6.,12.)-6.)));
   concrete=mix(concrete,vec3(.67,.47,.19),resolved*max(dash,.62*mark(edge-12.,.15,aa)));
   if(d<150.)concrete*=mix(1.,outfallConcrete(xy),resolved*(1.-smoothstep(95.,150.,d)));
+ }
+ if(uHostedAir){
+  // As the hexes become subpixel, integrate their area into their real district.
+  float footprint=max(length(dFdx(local)),length(dFdy(local)));
+  vec3 mean=mix(vec3(.35,.35,.308),(${vec(PALETTES.ambient.ground)}+${vec(PALETTES.hot.ground)}+${vec(PALETTES.cold.ground)})/3.,.8);
+  // The geographic survey has 8 m texels in the mill yard. Let it own
+  // individual floor footprints after the finer road marks stop resolving.
+  float localCover=1.-smoothstep(2.,8.,footprint);
+  if(localCover<=0.)discard;
+  frag=vec4(fieldDisplay(mix(concrete,mean,smoothstep(w*.45,w*1.4,footprint)))*localCover,localCover);${depth}
+  return;
  }
  vec3 lit=mix(concrete*.86,vec3(.32,.35,.33),smoothstep(12500.,19000.,d));
  frag=vec4(pow(air(lit,d),vec3(.53)),1.);${depth}

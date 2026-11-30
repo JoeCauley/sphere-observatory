@@ -1,7 +1,7 @@
 import {packId,version,room,origin,sidewalk,objectId,chairPosition} from './address.mjs';
 import {chairControls} from './chair-control.mjs';
 import {factoryChair,currentChair} from './furnishing.mjs';
-import {floorAt,blocks,eyeHeight} from './block.mjs';
+import {floorAt,blocks,eyeHeight,openToSky,departureWalk} from './block.mjs';
 import {createRenderer} from './render.mjs';
 import {advance,heightAt} from '../../kit/flight.js';
 
@@ -66,7 +66,7 @@ function landOrLift(){
     if(pose.altitudeM-f>14||blocked(pose.eastM,pose.northM,f))return say('Descend with Q to an open landing place.');
     pose=settle({...pose,mode:'walk'});
   }else{
-    if(blocked(pose.eastM,pose.northM,pose.altitudeM+1))return say('Step into the open street to lift off.');
+    if(!openToSky(renderer.colliders,pose.eastM,pose.northM,pose.altitudeM-eyeHeight))return say('Step into the open street to lift off.');
     pose={...pose,mode:'flight',altitudeM:pose.altitudeM+2};
   }
   held=null;
@@ -77,11 +77,52 @@ function ascend({toAltitudeM=25000,handoff=false}={}){
   if(!script&&pose.altitudeM>=toAltitudeM*.999)return Promise.resolve('revealed');
   if(script)return script.promise;
   const task=Promise.withResolvers(),from={...pose},to={...pose,mode:'flight',pitch:handoff?-Math.PI/2:-1.1,altitudeM:toAltitudeM};
-  pose.mode='flight';script={from,to,keep:held??from,t:0,seconds:3.5,done:task.resolve,promise:task.promise,held:false};return task.promise;
+  const route=departureWalk(renderer,pose,operating.collision());
+  if(!route){say('No clear path to Orchard Street. Walk to the sidewalk and try again.');return Promise.resolve('blocked');}
+  script={from,to,route,keep:held??from,t:0,seconds:6,done:task.resolve,promise:task.promise,held:false,
+    turnRate:0,walkSpeed:0,eyeM:pose.altitudeM};
+  if(route.length){pose.mode='walk';say('Walking out to Orchard Street for lift-off.');}
+  else pose.mode='flight';
+  return task.promise;
 }
 function begin(){if(script)script.held=false;return arrived.promise;}
+function approachSpeed(value,target,change){
+  return value+Math.max(-change,Math.min(change,target-value));
+}
+function cameraPose(){
+  return script?.route?.length?{...pose,altitudeM:script.eyeM}:pose;
+}
 function flightStep(dt){
   const s=script;if(s.held)return;
+  if(s.route?.length){
+    const waypoint=s.route[0],dx=waypoint.x-pose.eastM,dz=waypoint.z-pose.northM,distance=Math.hypot(dx,dz);
+    const angle=Math.atan2(dx,-dz)-pose.yaw,turn=Math.atan2(Math.sin(angle),Math.cos(angle));
+    if(!dt)return;
+    const turnTarget=Math.max(-1,Math.min(1,2.7*turn));
+    s.turnRate=approachSpeed(s.turnRate,turnTarget,2.2*dt);
+    const rotation=s.turnRate*dt;
+    pose.yaw+=rotation*turn>0 && Math.abs(rotation)>Math.abs(turn)?turn:rotation;
+    pose.pitch*=Math.exp(-3*dt);
+    // Slow before corners and the curb. The collision body still follows the
+    // surveyed floor; only the visible eye eases over the three stoop risers.
+    const aligned=Math.max(0,Math.min(1,(1.1-Math.abs(turn))/.7));
+    const targetSpeed=Math.min(2.6,Math.sqrt(4.8*distance))*aligned;
+    s.walkSpeed=approachSpeed(s.walkSpeed,targetSpeed,2.4*dt);
+    const step=Math.min(distance,s.walkSpeed*dt),fraction=distance?step/distance:1;
+    const x=pose.eastM,z=pose.northM;
+    move(dx*fraction,dz*fraction);
+    s.eyeM+= (pose.altitudeM-s.eyeM)*(1-Math.exp(-dt/.14));
+    // Reach the corner before turning. A centimetre matters beside the chair.
+    if(Math.hypot(pose.eastM-waypoint.x,pose.northM-waypoint.z)<.00001)s.route.shift();
+    else if(step>.003 && Math.hypot(x-pose.eastM,z-pose.northM)<.001){
+      script=null;s.done('blocked');say('The way to the sidewalk is blocked.');return;
+    }
+    if(!s.route.length){
+      pose.mode='flight';s.from={...pose};s.to={...s.to,eastM:pose.eastM,northM:pose.northM,yaw:pose.yaw};
+      say('Clear of the building. Lifting off.');
+    }
+    return;
+  }
   const {pos,alt,done}=advance(s,dt);
   pose={...s.to,altitudeM:heightAt(s.from.altitudeM,s.to.altitudeM,alt),pitch:s.from.pitch+(s.to.pitch-s.from.pitch)*pos};
   if(done){pose={...s.to};held=s.keep;script=null;s.done(s.arriving?'arrived':'revealed');}
@@ -99,9 +140,13 @@ function step(dt){
 function frame(t){
   if(disposed)return;
   const dt=last?Math.min(.09,Math.max(0,(t-last)/1000)):0;last=t;step(dt);
-  lastLight=world?parent.SphereStageFrame.surfaceLight(window,pose)??lastLight:lastLight;
-  operating.sync();renderer.draw(pose,operating.preview()??chair,lastLight,operating.carrying());
-  if(world)parent.SphereFieldCamera?.submit(canvas);
+  const eye=cameraPose();
+  lastLight=world?parent.SphereStageFrame.surfaceLight(window,eye)??lastLight:lastLight;
+  operating.sync();renderer.draw(eye,operating.preview()??chair,lastLight,operating.carrying());
+  if(world){
+    parent.SphereStageFrame.presentCamera(window,eye,canvas.clientWidth/canvas.clientHeight,renderer.focal);
+    parent.SphereFieldCamera?.submit(canvas);
+  }
   const walking=pose.mode==='walk';
   if($('mode').textContent!==(walking?'On foot':'In flight')){
     $('mode').textContent=walking?'On foot':'In flight';$('guide').textContent=walking?'WASD walk · Drag to look · Shift hurry':'WASD fly · Q descend · F land';
@@ -117,7 +162,7 @@ function dispose(){
   keys.clear();renderer.dispose();
 }
 window.SphereBiome={id:packId,version,contract:'sphere-biome/1',ready:ready.promise,arrived:arrived.promise,
-  pose:()=>({...pose}),air:()=>({profile:'city-thin',haze:[{baseM:0,topM:900,perKm:.12}],blind:null}),inspect,ascend,begin,save,dispose};
+  pose:()=>({...cameraPose()}),air:()=>({profile:'city-thin',haze:[{baseM:0,topM:900,perKm:.12}],blind:null}),inspect,ascend,begin,save,dispose};
 window.addEventListener('pagehide',dispose,{once:true});
 canvas.addEventListener('pointerdown',e=>{if(script?.held)return;drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);canvas.focus();},opts);
 canvas.addEventListener('pointermove',e=>{if(!drag||!interrupt())return;pose.yaw+=(e.clientX-drag[0])*.004;pose.pitch=Math.min(1.48,Math.max(-1.48,pose.pitch-(e.clientY-drag[1])*.004));drag=[e.clientX,e.clientY];},opts);

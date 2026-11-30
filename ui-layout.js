@@ -32,7 +32,7 @@ const worldScale=details('Scale & central star');worldScale.append(field('radius
 const surfaceVariation=field('seed').closest('details');surfaceVariation.querySelector('summary').textContent='Surface variation';const obsoleteNote=[...surfaceVariation.querySelectorAll('p.micro')].find(p=>p.textContent.startsWith('Atmosphere is'));obsoleteNote?.remove();
 // Light: visible appearance first, preview controls together, sampling details optional.
 const light=$('lighting');light.querySelector('h3').textContent='Light & atmosphere';light.querySelector('p').textContent='These settings stay with you as you explore.';
-const performance=details('Preview quality & performance');performance.open=true;for(const id of ['previewFps','quality','adaptivePreview','antialias'])moveField(id,performance);performance.append($('lightPipeline'));light.append(performance);
+const performance=details('Preview quality & performance');performance.open=true;for(const id of ['previewFps','quality','adaptivePreview','spatialUpscaler','antialias'])moveField(id,performance);performance.append($('lightPipeline'));light.append(performance);
 const integration=details('Advanced shadow & bounce sampling');for(const id of ['shadowSamples','stationSamples','shineField'])moveField(id,integration);light.append(integration);
 const device=document.createElement('p');device.className='micro device-readout';device.textContent=A.renderer.device;integration.append(device);
 // Capture: current view is the normal motion study; staged captures are labelled.

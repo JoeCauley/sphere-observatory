@@ -1,3 +1,6 @@
+import {FieldDisplay} from '../../kit/field-display.mjs';
+import {fieldExposure} from '../../kit/surface-exposure.mjs';
+import {airCamera,drawAir,retireAir} from '../../kit/air-camera.mjs';
 import {R,cameraBasis,poseFrame,toGlobal,renderOrigin,smooth} from './coordinates.js';
 import {terrain,terrainPhases,landmarks,sceneLight,clearance,TUFTS_PER_TILE,GROUND_DATUM} from './model.js';
 import {profileFor,STAGE,windUniforms,WIND_GLSL,TRANSITION_GLSL,transitionPhases,createGrassAtlas,canopyAtlasFootprint} from './grass-stage.js';
@@ -19,7 +22,7 @@ precision highp float;
 in vec2 screen;out vec4 frag;
 uniform vec3 uRight,uUp,uForward,uEast,uNorth,uRadial;
 uniform float uFocal;uniform vec2 uResolution,uArc;uniform vec4 uBorder;uniform float uWallMeshReach;
-uniform float uAltitude,uReveal,uDaylight,uInteriorLight,uDirect;
+uniform float uAltitude,uReveal,uDaylight,uInteriorLight,uDirect,uJoinedSurface;
 const float R=149597870700.,S=695700000.;
 float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -54,6 +57,11 @@ void main(){
  float radius=skyRadius(),h=max(.001,uAltitude),a=h/radius,m=(1.-a)*ray.y,d=sqrt(m*m+a*(2.-a));
  float t=m<0.?h*(2.-a)/(d-m):radius*(d+m);
  vec3 q=normalize(uRadial*(1.-a)+(uEast*ray.x-uRadial*ray.y+uNorth*ray.z)*(t/radius));
+ if(uJoinedSurface>.5){
+  // Live shell behind the finite terrain, tree and grass meshes. The chart writes
+  // a pixel only where one of its surveyed physical surfaces wins depth.
+  frag=vec4(0.);return;
+ }
  vec3 actual=regionalGround(q,t)*(.025+.975*uInteriorLight);
  vec2 ground=uArc+ray.xz*min(t,100000.);
  float footprint=max(length(dFdx(ground)),length(dFdy(ground)));
@@ -129,6 +137,8 @@ precision highp int;
 in vec3 color,normal,position;in float distanceM,edgeAlpha;out vec4 frag;
 uniform float uDaylight,uAlpha,uGround,uReveal;uniform bool uPaved;uniform vec2 uTrench;uniform vec3 uTexturePhase;uniform vec2 uSiteOffset;
 uniform vec3 uCamera;
+${fieldExposure}
+uniform float uFieldJoined;
 uniform float uCover,uCoverHeight;uniform vec2 uCoverOrigin;
 ${BORDER_GLSL}
 ${WIND_GLSL}
@@ -166,7 +176,20 @@ void main(){
  float fog=(1.-exp(-distanceM/14000.))*(1.-uReveal);
  col=mix(col,mix(vec3(.008,.012,.023),vec3(.58,.68,.62),smoothstep(.015,.8,uDaylight)),fog*.82);
  float opacity=uAlpha*edgeAlpha;if(opacity<.003)discard;
- frag=vec4(pow(max(col,vec3(0.)),vec3(1./2.2)),opacity);
+ vec3 encoded=pow(max(col,vec3(0.)),vec3(1./2.2));
+ // A terrain texel replaces a shell texel with the same linear colour and exposure.
+ // Once individual leaves resolve, their directional reflections can be seen.
+ if(uFieldJoined>.5 && uGround>.5){
+  float pixelM=max(length(dFdx(position.xz)),length(dFdy(position.xz)));
+  vec3 mean=mix(vec3(.055,.12,.014),vec3(.25,.33,.080),.15+.62/3.+.25*.5)*.94;
+  vec3 canopy=mix(col/max(.04,uDaylight),mean,smoothstep(.8,8.,pixelM));
+  encoded=fieldDisplay(canopy);
+  // Only the fine terrain contribution recedes at the survey texel scale.
+  // A grazing ray can expose the survey beside a still-resolved near ridge.
+  opacity*=1.-smoothstep(2.,8.,pixelM);
+  if(opacity<.003)discard;
+ }
+ frag=vec4(encoded,opacity);
 }`;
 const VS_TERRAIN=`#version 300 es
 precision highp float;
@@ -308,14 +331,19 @@ export function bindMeadowBackdrop(gl,uniform,textures,view){
 }
 
 export const meadowShaders={skyVS:VS_SCREEN,skyFS:FS_SCREEN,terrainVS:VS_TERRAIN,groundFS:FS_MESH};
+export async function prepareMeadowGraphics(gl,signal){
+  const {linkPrograms}=await import('../../kit/parallel-program.mjs'),g=canopyShaders();
+  return linkPrograms(gl,[[VS_MESH,FS_MESH],[g.nearVS,g.nearFS],[g.boxVS,g.boxFS],[VS_TERRAIN,FS_MESH]],signal);
+}
 export class Renderer {
-  constructor(canvas,{atlasShader='',backdrop=null,horizontalFov=null}={}){
+  constructor(canvas,{atlasShader='',backdrop=null,horizontalFov=null,joinedSurface=false,programs=null}={}){
     this.horizontalFov=horizontalFov;this.vergeView=null;
-    this.backdrop=backdrop;
+    this.backdrop=backdrop;this.joinedSurface=joinedSurface;
 
     this.canvas=canvas;const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:true});if(!gl)throw Error('WebGL2 unavailable');this.gl=gl;
     const shaders=canopyShaders();
-    this.screen=compile(gl,VS_SCREEN,meadowSkyFragment(atlasShader));this.mesh=compile(gl,VS_MESH,FS_MESH);this.grass=compile(gl,shaders.nearVS,shaders.nearFS);this.grassbox=compile(gl,shaders.boxVS,shaders.boxFS);this.terrainProgram=compile(gl,VS_TERRAIN,FS_MESH);this.uniforms=new Map;
+    this.screen=joinedSurface?null:compile(gl,VS_SCREEN,meadowSkyFragment(atlasShader));[this.mesh,this.grass,this.grassbox,this.terrainProgram]=programs??[compile(gl,VS_MESH,FS_MESH),compile(gl,shaders.nearVS,shaders.nearFS),
+      compile(gl,shaders.boxVS,shaders.boxFS),compile(gl,VS_TERRAIN,FS_MESH)];this.uniforms=new Map;
     const ground=terrainGridGeometry();
     this.terrainMesh=new Mesh(gl,ground.positions,[0],ground.indices);
     this.terrainGridOffsets=new Float32Array(24);
@@ -363,14 +391,14 @@ export class Renderer {
   }
   get atlasCanvas(){return this.atlasPreview??=createGrassAtlas();}
   dispose(){
-    const gl=this.gl;
+    this.output?.dispose();retireAir(this.gl);const gl=this.gl;
     if(this.atlasPreview){this.atlasPreview.width=0;this.atlasPreview.height=0;this.atlasPreview=null;}
     for(const slot of [this.nativeTexture,this.placedTexture])if(slot)gl.deleteTexture(slot.texture);
     this.vergeView?.dispose();
     for(const mesh of [this.terrainMesh,this.landmarkMesh,this.latticeMesh,this.beltMesh])mesh.dispose();
     for(const buffer of [this.bladeBuffer,this.outerBuffer])gl.deleteBuffer(buffer);
     for(const vao of [this.grassVAO,this.outerVAO])gl.deleteVertexArray(vao);
-    for(const program of [this.screen,this.mesh,this.grass,this.grassbox,this.terrainProgram])gl.deleteProgram(program);
+    for(const program of [this.screen,this.mesh,this.grass,this.grassbox,this.terrainProgram])if(program)gl.deleteProgram(program);
     for(const item of this.queries)gl.deleteQuery(item.query);this.queries.length=0;
   }
   bindBackdrop(view){
@@ -408,7 +436,11 @@ export class Renderer {
     this.uniform(program,'uTerrainPhase',4,terrainPhases(p.eastM,p.northM));this.uniform(program,'uLandscapePhase',4,landscapePhases(p.eastM,p.northM));this.uniform(program,'uHomeOffset',2,[p.eastM,p.northM]);this.uniform(program,'uWindPhase',2,wind.spatial);this.uniform(program,'uWindTime',3,wind.temporal);this.uniform(program,'uWindMicroPhase',1,wind.micro);this.uniform(program,'uBend',1,profile.bend);this.uniform(program,'uEyeAltitude',1,p.altitudeM);this.uniform(program,'uClearance',1,clearance(p));
     this.uniform(program,'uDisturbance',3,state.disturbance?[state.disturbance.eastM-p.eastM,state.disturbance.northM-p.northM,3]:[0,0,0]);}
   draw(state,residency,{timing=true,inspection='all'}={}){
-    const gl=this.gl,p=state.pose,start=performance.now(),origin=renderOrigin(p);this.frame++;this.uploadBytes=0;
+    const gl=this.gl,start=performance.now(),base=state.pose;
+    const host=this.joinedSurface?window.parent:null;
+    const air=airCamera(this.airMemory??={},'infinite-meadow',base,host?.SphereAir?.time()??state.windTime,
+      {weather:!host?.SphereAir?.disabled,direct:this.light?.direct??1,source:[135,terrain(135,-68)+1,-68]});
+    const p=air.pose,origin=renderOrigin(p);this.frame++;this.uploadBytes=0;
     this.focal=this.horizontalFov?this.canvas.width/this.canvas.height/Math.tan(this.horizontalFov*Math.PI/360):1.428148;
     terrainGridOffsets(p.eastM,p.northM,this.terrainGridOffsets);
     if(residency.version!==this.version)this.upload(residency);
@@ -416,15 +448,24 @@ export class Renderer {
     const incoming=this.lightAt?.(p);
     const {reveal,canopyDaylight,interiorDaylight}=sceneLight(state,incoming?.direct??1);
     this.light={time:incoming?.time??null,direct:incoming?.direct??1,canopyDaylight,interiorDaylight};
-    gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.DITHER);gl.depthMask(true);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);this.common(this.screen,p);
-    const view=this.backdrop?.(p);this.bindBackdrop(view);
-    this.uniform(this.screen,'uDirect',1,incoming?.direct??1);
-    const f=view??poseFrame(p);for(const [key,value] of [['uEast',f.east],['uNorth',f.north],['uRadial',f.radial]])this.uniform(this.screen,key,3,value);
-    this.uniform(this.screen,'uBorder',4,this.borderView||[0,0,0,0]);this.uniform(this.screen,'uWallMeshReach',1,this.borderMap?85000:0);this.uniform(this.screen,'uResolution',2,[this.canvas.width,this.canvas.height]);this.uniform(this.screen,'uArc',2,[p.eastM,p.northM]);
-    for(const [key,value] of [['uAltitude',p.altitudeM],['uReveal',reveal],['uDaylight',canopyDaylight],['uInteriorLight',interiorDaylight]])this.uniform(this.screen,key,1,value);
-    gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);
-    let calls=1,triangles=1;gl.enable(gl.DEPTH_TEST);this.common(this.mesh,p);
-    if(reveal>.001){
+    if(this.joinedSurface)this.output??=new FieldDisplay(gl,host);
+    const [width,height]=this.output?.begin(this.canvas.width,this.canvas.height)??[this.canvas.width,this.canvas.height];
+    gl.viewport(0,0,width,height);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.DITHER);gl.depthMask(true);gl.clearColor(0,0,0,this.joinedSurface?0:1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    let f,calls=0,triangles=0;
+    // In an Observatory flight the live shell already supplies every sky ray.
+    if(this.screen){
+      this.common(this.screen,p);
+      const view=this.backdrop?.(p);this.bindBackdrop(view);
+      this.uniform(this.screen,'uJoinedSurface',1,this.joinedSurface?1:0);
+      this.uniform(this.screen,'uDirect',1,incoming?.direct??1);
+      f=view??poseFrame(p);for(const [key,value] of [['uEast',f.east],['uNorth',f.north],['uRadial',f.radial]])this.uniform(this.screen,key,3,value);
+      this.uniform(this.screen,'uBorder',4,this.borderView||[0,0,0,0]);this.uniform(this.screen,'uWallMeshReach',1,this.borderMap?85000:0);this.uniform(this.screen,'uResolution',2,[width,height]);this.uniform(this.screen,'uArc',2,[p.eastM,p.northM]);
+      for(const [key,value] of [['uAltitude',p.altitudeM],['uReveal',reveal],['uDaylight',canopyDaylight],['uInteriorLight',interiorDaylight]])this.uniform(this.screen,key,1,value);
+      gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);
+      calls++;triangles++;
+    }
+    gl.enable(gl.DEPTH_TEST);this.common(this.mesh,p);
+    if(!this.joinedSurface && reveal>.001){
       const camera=toGlobal(p).map(x=>x/R),basis=cameraBasis(p),worldVector=v=>f.east.map((_,i)=>f.east[i]*v[0]-f.radial[i]*v[1]+f.north[i]*v[2]);
       for(const [key,value] of [['uRight',basis.right],['uUp',basis.up],['uForward',basis.forward]])this.uniform(this.mesh,key,3,worldVector(value));
       this.uniform(this.mesh,'uCamera',3,camera);this.uniform(this.mesh,'uScale',1,1);this.uniform(this.mesh,'uOffsetY',1,0);this.uniform(this.mesh,'uGround',1,0);this.uniform(this.mesh,'uReveal',1,1);this.uniform(this.mesh,'uDaylight',1,interiorDaylight);
@@ -432,16 +473,17 @@ export class Renderer {
       this.beltMesh.draw();gl.depthMask(true);gl.disable(gl.BLEND);calls++;triangles+=this.beltMesh.count/3;this.common(this.mesh,p);
     }
     this.uniform(this.mesh,'uCamera',3,[p.eastM,p.altitudeM,p.northM]);this.uniform(this.mesh,'uDaylight',1,interiorDaylight);this.uniform(this.mesh,'uAlpha',1,1);this.uniform(this.mesh,'uScale',1,1);this.uniform(this.mesh,'uOffsetY',1,0);this.uniform(this.mesh,'uNormalized',1,0);this.uniform(this.mesh,'uReveal',1,reveal);
-    const terrainAlpha=1-smooth((clearance(p)-6000)/16000);
+    const terrainAlpha=this.joinedSurface?1:1-smooth((clearance(p)-6000)/16000);
     if(terrainAlpha>.001){
       const program=this.terrainProgram;this.common(program,p);this.uniform(program,'uCamera',3,[0,p.altitudeM,0]);this.uniform(program,'uTerrainPhase',4,terrainPhases(p.eastM,p.northM));this.uniform(program,'uLandscapePhase',4,landscapePhases(p.eastM,p.northM));this.uniform(program,'uHomeOffset',2,[p.eastM,p.northM]);
       this.uniform(program,'uSiteOffset',2,[p.eastM,p.northM]);this.uniform(program,'uTexturePhase',3,[p.eastM*1.7,p.northM*1.3,p.eastM*7+p.northM*3].map(x=>x%(Math.PI*2)));
       this.uniform(program,'uTerrainGridOffsets[0]',2,this.terrainGridOffsets);
-      for(const [key,value] of [['uDaylight',interiorDaylight],['uReveal',reveal],['uGround',1],['uAlpha',terrainAlpha]])this.uniform(program,key,1,value);
+      for(const [key,value] of [['uDaylight',interiorDaylight],['uReveal',this.joinedSurface?1:reveal],['uGround',1],['uAlpha',terrainAlpha]])this.uniform(program,key,1,value);
       const wind=windUniforms(state),cover=profileFor(state.grassDensity,state.grassHeightScale,state.grassWidthScale);this.uniform(program,'uWindPhase',2,wind.spatial);this.uniform(program,'uWindTime',3,wind.temporal);this.uniform(program,'uBend',1,cover.bend);this.uniform(program,'uCoverHeight',1,cover.height[1]);this.uniform(program,'uCover',1,state.grassbox?1:0);
       this.uniform(program,'uTransitionPhase',4,transitionPhases(p.eastM,p.northM));
+      this.uniform(program,'uFieldJoined',1,this.joinedSurface?1:0);this.uniform(program,'uFieldExposure',4,incoming?.exposure??[1,1,1,0]);
       const surface=surfaceAnchor(p.eastM,p.northM);this.uniform(program,'uSurfaceOrigin',2,surface.origin);this.uniform(program,'uSurfaceBlockLow','uint2',surface.low);this.uniform(program,'uSurfaceBlockHigh','uint2',surface.high);
-      gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);this.terrainMesh.draw();gl.disable(gl.BLEND);calls++;triangles+=this.terrainMesh.count/3;
+      gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);this.terrainMesh.draw();gl.disable(gl.BLEND);calls++;triangles+=this.terrainMesh.count/3;
     }
     const verge=this.stationApron?.row.verge;
     if(verge){
@@ -450,7 +492,7 @@ export class Renderer {
         near2:this.near2??.10,ground:this.stationDatum,light:interiorDaylight,clock:state.windTime});
     }
     if(p.altitudeM<40000&&Math.hypot(p.eastM,p.northM)<50000){this.common(this.mesh,p);this.uniform(this.mesh,'uGround',1,0);this.landmarkMesh.draw();calls++;triangles+=this.landmarkMesh.count/3;}
-    if(reveal>.001&&p.altitudeM<state.blindHeightM*8&&Math.hypot(p.eastM,p.northM)<state.blindHeightM*10){
+    if(!this.joinedSurface && reveal>.001&&p.altitudeM<state.blindHeightM*8&&Math.hypot(p.eastM,p.northM)<state.blindHeightM*10){
       this.common(this.mesh,p);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);this.uniform(this.mesh,'uGround',1,0);this.uniform(this.mesh,'uAlpha',1,reveal);this.uniform(this.mesh,'uScale',1,state.blindHeightM);this.uniform(this.mesh,'uOffsetY',1,GROUND_DATUM);this.latticeMesh.draw();calls++;triangles+=this.latticeMesh.count/3;gl.disable(gl.BLEND);
     }
     let descriptorBytes=0,grassboxInstances=0,grassboxBlades=0;
@@ -473,6 +515,8 @@ export class Renderer {
       for(const [level,tier] of STAGE.boxTiers.entries()){const foot=canopyAtlasFootprint(p,tier);this.uniform(this.grassbox,'uLevel','int',level);this.uniform(this.grassbox,'uCellLow','uint2',[foot.x.low,foot.z.low]);this.uniform(this.grassbox,'uCellHigh','uint2',[foot.x.high,foot.z.high]);this.uniform(this.grassbox,'uPitch',1,tier.pitch);this.uniform(this.grassbox,'uFade',4,tier.fade);
         gl.drawArraysInstanced(gl.TRIANGLES,0,tier.blades*3,tier.grid*tier.grid);grassboxInstances+=tier.grid*tier.grid;grassboxBlades+=tier.grid*tier.grid*tier.blades;calls++;triangles+=tier.grid*tier.grid*tier.blades;}
     }
+    if(this.joinedSurface)drawAir(gl,air.field,{eye:air.eye,...cameraBasis(p),
+      focal:[this.focal*this.canvas.height/this.canvas.width,this.focal],perspective:true,depth:[1.00000002,this.near2??.10]});
     if(query){gl.endQuery(this.ext.TIME_ELAPSED_EXT);this.queries.push({query,frame:this.frame});}
     let gpuMs=null,gpuSampleFrame=null,gpuDisjoint=null;const gpuResolved=[];
     while(this.ext&&this.queries.length&&gl.getQueryParameter(this.queries[0].query,gl.QUERY_RESULT_AVAILABLE)){

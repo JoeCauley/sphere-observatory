@@ -21,7 +21,7 @@ async function main(){
     }
     await page.evaluate(id=>SphereStageFrame.open(id),meadow);
     await page.evaluate(async()=>{
-      const heights=window.descentHeights=[],overlap=window.overlapErrors=[];
+      const heights=window.descentHeights=[],overlap=window.overlapSamples=[];
       const observations=window.roofFrames=[],geo=await import('./geographic-flight.js');
       function sample(){
         const f=document.querySelector('#stageFrame iframe');
@@ -30,7 +30,9 @@ async function main(){
           const km=f.parentElement.style.opacity==='1'&&api?api.pose().altitudeM/1000:core.radius-Math.hypot(...core.position);
           heights.push(km);
           if(f.parentElement.style.opacity==='1' && km>18.3 && km<23.7){
-            const u=(24-km)/6;overlap.push(Math.abs(+f.style.opacity-u*u*(3-2*u)));
+            const canvas=f.contentDocument.querySelector('canvas');
+            overlap.push({km,opacity:+f.style.opacity,backdrop:api.usesGeographicBackdrop(),
+              frame:api.inspect().frames,fov:2*Math.atan(canvas.clientWidth/canvas.clientHeight/api.flightFocal())*180/Math.PI});
           }
           const roof=document.querySelector('#viewport canvas[data-station]');
           if(km>25 && km<140){
@@ -44,10 +46,14 @@ async function main(){
     });
     await page.locator('#stageFrame').getByRole('button',{name:'Fly to Border Biome',exact:true}).click();
     await page.waitForFunction(()=>SphereStageFrame.lastArrival?.to==='border-transport'&&!SphereStageFrame.flying);
-    const flight=await page.evaluate(()=>({result:SphereStageFrame.lastArrival,h:descentHeights,overlap:overlapErrors,exchange:SphereStageFrame.lastFlight.arriveKm}));
+    const flight=await page.evaluate(()=>({result:SphereStageFrame.lastArrival,h:descentHeights,overlap:overlapSamples,exchange:SphereStageFrame.lastFlight.arriveKm}));
     assert.equal(flight.result.status,'arrived');assert.equal(flight.exchange,24);
     assert(flight.h.length>10&&flight.h[0]>500&&flight.h.at(-1)<.02,'Record the overview, exchange and final approach');
-    assert(flight.overlap.length>3 && Math.max(...flight.overlap)<.15,'The two pictures must follow the flying camera through the overlap');
+    assert(flight.overlap.length>3 && flight.overlap.every(s=>s.opacity===1 && s.backdrop),
+      'The station steel must remain visible over the geographic exterior throughout the descent');
+    const lenses=flight.overlap.map(s=>s.fov);
+    assert(Math.max(...lenses)-Math.min(...lenses)<.05 && flight.overlap.at(-1).frame>flight.overlap[0].frame,
+      'The exterior must keep rendering at a constant lens through the regional band');
     for(let i=1;i<flight.h.length;i++)assert(flight.h[i]-flight.h[i-1]<.005,'Guided descent climbed '+(flight.h[i]-flight.h[i-1])+' km');
 
     const frame=page.frameLocator('#stageFrame iframe');

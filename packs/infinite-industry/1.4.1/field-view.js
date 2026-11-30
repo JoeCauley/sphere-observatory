@@ -7,6 +7,16 @@ import {plant,solidVertices} from './plant.js';
 import {sectorKeys,cornerKey,worksModel} from './works.js';
 import {meshVertex,detailVertex,materialFragment,floorVertex,floorFragment,shadowVertex,shadowFragment,FIELD_OUT,DETAIL_OUT} from './field-shaders.js';
 
+const fieldRecipes=[[meshVertex,materialFragment],[detailVertex,materialFragment],[floorVertex,floorFragment],[shadowVertex,shadowFragment]];
+export async function prepareFieldGraphics(gl,signal){
+ const {linkPrograms}=await import('../../kit/parallel-program.mjs');
+ return (await linkPrograms(gl,fieldRecipes,signal)).map(p=>fieldUniforms(gl,p));
+}
+function fieldUniforms(gl,p){
+ const u={},count=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+ for(let i=0;i<count;i++){const name=gl.getActiveUniform(p,i).name;u[name]=gl.getUniformLocation(p,name);}
+ return {p,u};
+}
 // Link the field programs together. Chrome can compile the independent shaders
 // concurrently, and the ordinary and instanced fittings share one fragment shader.
 export function programs(gl,recipes){
@@ -25,9 +35,7 @@ export function programs(gl,recipes){
     const log=gl.getAttachedShaders(p).map(s=>gl.getShaderInfoLog(s)).filter(Boolean).join('\n');
     throw Error(log||gl.getProgramInfoLog(p));
    }
-   const u={},count=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
-   for(let i=0;i<count;i++){const name=gl.getActiveUniform(p,i).name;u[name]=gl.getUniformLocation(p,name);}
-   return {p,u};
+   return fieldUniforms(gl,p);
   });
  }catch(error){for(const p of pending)gl.deleteProgram(p);throw error;}
  finally{for(const s of compiled.values())gl.deleteShader(s);}
@@ -162,10 +170,9 @@ const cs=Array.from({length:6},(_,k)=>Math.cos((k+.5)*Math.PI/3));
 const sn=Array.from({length:6},(_,k)=>Math.sin((k+.5)*Math.PI/3));
 
 export class FieldView{
- constructor(gl){
-  this.gl=gl;this.msaa=Number(gl.getParameter(gl.SAMPLES)>1);[this.mesh,this.parts,this.floor,this.shade]=programs(gl,[
-   [meshVertex,materialFragment],[detailVertex,materialFragment],[floorVertex,floorFragment],[shadowVertex,shadowFragment]
-  ]);
+ constructor(gl,prepared){
+  this.gl=gl;this.msaa=Number(gl.getParameter(gl.SAMPLES)>1);
+  [this.mesh,this.parts,this.floor,this.shade]=prepared??programs(gl,fieldRecipes);
   this.shapes={};this.prototypes=new Map();this.detail=new Map();this.sectors=[];
   for(const k of kinds){const data=primitive(k);this.shapes[k]=indexed(gl,data,6);}
   const tile=[],r=DISTRICT_M/Math.sqrt(3);
@@ -175,11 +182,14 @@ export class FieldView{
   this.tiles=buffer(gl,0);attribute(gl,2,4,32,0,1);attribute(gl,3,4,32,16,1);gl.bindVertexArray(null);
  }
  begin(p,aspect){
-  this.p=p;this.aspect=aspect;this.basis=cameraBasis(p);
+  this.p=p;this.aspect=aspect;this.focal=this.horizontalFov?aspect/Math.tan(this.horizontalFov*Math.PI/360):1.428148;this.basis=cameraBasis(p);
  }
  use(program,center){
   const gl=this.gl,u=program.u,b=this.basis;gl.useProgram(program.p);
-  gl.uniform3fv(u.uRight,b.right);gl.uniform3fv(u.uUp,b.up);gl.uniform3fv(u.uForward,b.forward);gl.uniform1f(u.uAspect,this.aspect);
+  gl.uniform3fv(u.uRight,b.right);gl.uniform3fv(u.uUp,b.up);gl.uniform3fv(u.uForward,b.forward);gl.uniform1f(u.uAspect,this.aspect);gl.uniform1f(u.uFocal,this.focal);
+  if(u.uHostedAir){
+    gl.uniform4fv(u.uFieldExposure??null,this.exposure??[1,1,1,0]);gl.uniform1i(u.uHostedAir,!!this.joined);gl.uniform1f(u.uShadeDirect,this.direct??1);
+  }
   this.camera(u,center);return u;
  }
  camera(u,[e,n]){this.gl.uniform3f(u.uCamera,this.p.eastM-e,this.p.altitudeM,this.p.northM-n);}
@@ -205,7 +215,7 @@ export class FieldView{
   const instance=(key,x,z,c,s)=>{
    let a=groups.get(key);if(!a){a=[];groups.set(key,a);}a.push(x,z,c,s);
   };
-  const {forward,right,up}=this.basis,tan=1/1.428148,wide=tan*this.aspect;
+  const {forward,right,up}=this.basis,tan=1/this.focal,wide=tan*this.aspect;
   for(const {pod:q} of list){
    // Enclose the entire pod, the translation before recentering and the angular
    // slack before reselecting. A sharp turn rebuilds before its first draw.
@@ -273,7 +283,7 @@ export class FieldView{
   if(this.msaa)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   const u=this.use(this.parts,[p.eastM,p.northM]);gl.uniform1f(u.uMSAA,this.msaa);gl.uniform1f(u.uLocal,1);
   let builds=0,shown=0;const shadows=[];
-  const forward=this.basis.forward,right=this.basis.right,up=this.basis.up,tan=1/1.428148,wide=this.aspect*tan;
+  const forward=this.basis.forward,right=this.basis.right,up=this.basis.up,tan=1/this.focal,wide=this.aspect*tan;
   for(const {h} of this.detailList){
    const x=h.center[0]-p.eastM,z=h.center[1]-p.northM,y=18*h.pod.scale-high;
    const r=h.pod.hexM*.77,d=Math.hypot(x,y,z),depth=x*forward[0]+y*forward[1]+z*forward[2];

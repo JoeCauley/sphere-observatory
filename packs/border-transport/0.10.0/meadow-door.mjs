@@ -38,11 +38,16 @@ export function makeMeadowDoor(gl,resolve,invalidate,readWind){
       ??(door && distanceToDoor(eye,door)<=releaseRadiusM?door:doors[0]);
     if(next!==door){release();door=next;error='';}
   }
+  const lifetime=new AbortController();
+  function acquireProvider(){
+    if(provider){const prepared=provider;provider=null;return prepared;}
+    fetchProvider();return null;
+  }
   function fetchProvider(){
     if(provider||loading||error)return;
     loading=true;
-    import('../../kit/meadow-bridge.mjs').then(module=>{
-      provider=module.createMeadowBridge;
+    import('../../kit/meadow-bridge.mjs').then(mod=>mod.prepareMeadowBridge(gl,lifetime.signal)).then(prepared=>{
+      if(dead)prepared.dispose();else provider=prepared;
     }).catch(reason=>{error=String(reason.message||reason);}).finally(()=>{
       loading=false;
       if(!dead)invalidate();
@@ -72,7 +77,7 @@ export function makeMeadowDoor(gl,resolve,invalidate,readWind){
       return ramp(rise/roofSlabM)*ramp(frontage/apronRunM)*(1-ramp((rise-apronRunM)/apronRunM));
     },
     get animationTime(){return live?readWind():controller?.watchWind?bridgeWindTick(readWind()):null;},
-    get pending(){return needed && !error && !provider;},
+    get pending(){return needed && !error && loading;},
     get error(){return needed?error:'';},
     retry(){release();error='';invalidate();},
     get stats(){return {...(controller?.stats??{phase:'idle',residentBytes:0,provider:null,captureCount:0,reuseCount:0,
@@ -95,10 +100,10 @@ export function makeMeadowDoor(gl,resolve,invalidate,readWind){
       }
       needed=true;
       if(error)return false;
-      if(!provider){fetchProvider();return false;}
+
       try{
-        controller??=createBridgeBiome(gl,{createProvider:provider});
-        const drawn=controller.draw({camera,aperture:door,projection,near,exterior,retain,direct,windTime:readWind,sharedExteriorDepth:!roof,
+        controller??=createBridgeBiome(gl,{createProvider:acquireProvider});
+        const drawn=controller.draw({camera,framebuffer:camera.framebuffer??null,aperture:door,projection,near,exterior,retain,direct,windTime:readWind,sharedExteriorDepth:!roof,
           scene:()=>({...descriptor.sceneFor(eye,yaw,pitch),direct})});
         live=drawn && near;
         return drawn;
@@ -108,6 +113,6 @@ export function makeMeadowDoor(gl,resolve,invalidate,readWind){
         return false;
       }
     },
-    dispose(){dead=true;release();descriptor=null;door=null;doors=[];}
+    dispose(){dead=true;lifetime.abort();provider?.dispose();provider=null;release();descriptor=null;door=null;doors=[];}
   };
 }
