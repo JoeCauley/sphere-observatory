@@ -21,10 +21,16 @@ const r={samples:[]},write=()=>fs.writeFileSync(path.join(dir,'occurrences.json'
   const row=name=>p.locator('#biomeLibraryList article').filter({has:p.getByRole('heading',{name})});
   async function ready(id){
     const timer=setInterval(()=>p.evaluate(()=>({place:groveState(),phase:document.querySelector('#transitPhase')?.textContent,resources:SphereGround.info,arrival:SphereStageFrame.lastArrival})).then(x=>console.log('Preparing',id,x.place.id,x.place.atlas,x.phase,x.resources.queue,x.resources.cancelled)).catch(()=>{}),25000);
-    try{await p.waitForFunction(id=>{const s=groveState();return s.id===id&&s.active&&!s.held&&!s.scripted;},id);}
+    try{await p.waitForFunction(id=>{const s=groveState();return s.id===id&&s.active&&s.pose&&!s.held&&!s.scripted;},id);}
     finally{clearInterval(timer);}
   }
-  async function markVisit(name,id){await p.getByRole('tab',{name:'Explore'}).click();await p.evaluate(()=>document.getElementById('atlasPlaces').open=true);await p.locator('#atlasPlaceList').getByRole('button',{name,exact:true}).last().click();await ready(id);}
+  async function markVisit(name,id){
+    await p.getByRole('tab',{name:'Explore'}).click();
+    await p.evaluate(()=>document.getElementById('atlasPlaces').open=true);
+    await p.locator('#atlasPlaceList').getByRole('button',{name,exact:true}).last().click();
+    await p.waitForFunction(place=>document.querySelector('#atlasPlaceStatus').textContent==='Returned to '+place+'.',name);
+    await ready(id);
+  }
   async function snap(tag){const s=await get();assert.equal(s.frameCount,1);console.log(tag,s.id,s.occurrence);r.samples.push({tag,...s});write();await p.screenshot({path:path.join(dir,tag+'.png')});}
   async function walkTo(at){
    let v=await get(),box=await canvas().boundingBox(),p0=v.pose,dx=at.eastM-p0.eastM,dz=at.northM-p0.northM;
