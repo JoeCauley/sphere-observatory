@@ -79,7 +79,13 @@ function frustum(axes,crop,fx,fy){
     plane(axes.up,fy,hy-cy),plane(axes.up,-fy,hy+cy)];
 }
 
-export function createMeadowBridge(gl,{clipAtAperture=false}={}){
+export async function prepareMeadowBridge(gl,signal){
+  const {linkPrograms}=await import('./parallel-program.mjs');
+  const initial=await linkPrograms(gl,[[skyVS,bridgeSkyFragment('',false)],
+    [cropGeometry(groundVS,false),clipAtDoor(meadowShaders.groundFS,false)]],signal);
+  return createMeadowBridge(gl,{initial});
+}
+export function createMeadowBridge(gl,{clipAtAperture=false,initial=[]}={}){
   const programs=[],locations=new Map(),base=initialState();
   const vergeView=createVergeView(gl,compile);
   const blocks=new Float32Array(maxBlocks*3),gridOffsets=new Float32Array(24);
@@ -89,7 +95,7 @@ export function createMeadowBridge(gl,{clipAtAperture=false}={}){
   let tileKey='',tiles=[],descriptorsBuilt=0;
   let draws=0,terrainBlocks=0,clumpBlocks=0,grassTiles=0,submittedTufts=0;
   function program(vs,fs){
-    const p=compile(gl,vs,fs);programs.push(p);locations.set(p,new Map());return p;
+    const p=initial.shift()??compile(gl,vs,fs);programs.push(p);locations.set(p,new Map());return p;
   }
   function uniform(p,k,type,...data){
     const map=locations.get(p);

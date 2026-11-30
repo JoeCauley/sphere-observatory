@@ -203,8 +203,8 @@
     },
     {
       "path": "../../runtime/v1/host.js",
-      "bytes": 5123,
-      "sha256": "8ec6c7f9264cd3ee7d1b20c4ad96df961c853556bbf36244c703d1b689ed002b"
+      "bytes": 5346,
+      "sha256": "d2047815276abc7b2da79f6f65ee33fc4c36c30077c0cdad899020ae4b2c8aac"
     },
     {
       "path": "../../runtime/v1/navigation.js",

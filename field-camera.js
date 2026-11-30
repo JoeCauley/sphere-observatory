@@ -25,6 +25,26 @@
   function actualSize(rect) {
     return {width:Math.max(1,Math.round(rect.width*devicePixelRatio)),height:Math.max(1,Math.round(rect.height*devicePixelRatio)),adaptiveScale:1};
   }
+  // Pack skies and surveyed station openings show the live canvases underneath.
+  // Preserve their CSS alignment when the foreground is captured at display size.
+  function photograph(foreground) {
+    const core=document.getElementById('view');
+    if(foreground===core)return foreground;
+    const origin=foreground.getBoundingClientRect();
+    const frame=foreground.ownerDocument.defaultView.frameElement;
+    const hostBounds=frame?.getBoundingClientRect();
+    const x=origin.left+(hostBounds?.left??0),y=origin.top+(hostBounds?.top??0);
+    const out=document.createElement('canvas');out.width=foreground.width;out.height=foreground.height;
+    const ctx=out.getContext('2d',{alpha:false}),sx=out.width/origin.width,sy=out.height/origin.height;
+    for(const layer of [core,...viewport.querySelectorAll('canvas[data-station]:not([hidden])')]){
+      if(layer===foreground)break;
+      const b=layer.getBoundingClientRect();
+      if(b.width && b.height)ctx.drawImage(layer,(b.left-x)*sx,(b.top-y)*sy,b.width*sx,b.height*sy);
+    }
+    ctx.globalAlpha=frame?Number(getComputedStyle(frame).opacity):1;
+    ctx.drawImage(foreground,0,0,out.width,out.height);
+    return out;
+  }
   function submit(canvas) {
     const request=active;
     if (!request || request.encoding || canvas!==request.canvas) return;
@@ -35,7 +55,7 @@
     // The frame has been presented. A cold GPU readback can outlast the draw deadline.
     request.timer=setTimeout(()=>request.reject(Error('The renderer did not finish encoding the PNG.')),60000);
     try {
-      canvas.toBlob(blob=>blob ? request.resolve(blob) : request.reject(Error('The renderer could not encode the frame.')),'image/png');
+      photograph(canvas).toBlob(blob=>blob ? request.resolve(blob) : request.reject(Error('The renderer could not encode the frame.')),'image/png');
     } catch (e) {request.reject(e);}
   }
   async function take() {

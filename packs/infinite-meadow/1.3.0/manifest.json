@@ -85,8 +85,8 @@
   "assets": [
     {
       "path": "app.js",
-      "bytes": 51720,
-      "sha256": "49e9662015f1f981d9e76c33669e7b36b4a0ee3457531b64dae12ebed7b72d3d"
+      "bytes": 52047,
+      "sha256": "1b36fc848e65c31cb425204715cc67bf6d1a97df70d83d3b01bf4c5601ac2fbd"
     },
     {
       "path": "atlas-lease.js",
@@ -170,8 +170,8 @@
     },
     {
       "path": "renderer.js",
-      "bytes": 38884,
-      "sha256": "19b5cf9c414c07480eeb8970e951290357c0b637f4129a6315cfcc08b7a3b826"
+      "bytes": 39674,
+      "sha256": "1eb41ae7413f0e5f8cc9d43f54d551d148fa543409b8598f75357e72850dd73f"
     },
     {
       "path": "style.css",
@@ -318,6 +318,11 @@
       "path": "../../kit/field-display.mjs",
       "bytes": 2052,
       "sha256": "2366bf5cd00ab4289c74e3374b374665343658a7830e3d3547c7d93399ceb065"
+    },
+    {
+      "path": "../../kit/parallel-program.mjs",
+      "sha256": "6f3ed46ef26f8a0aa0f9212cf7cbdc5a5566f7871584c40f777d418b8def890c",
+      "bytes": 2268
     }
   ]
 }

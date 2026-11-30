@@ -8,7 +8,7 @@ import {shellDisplacement,nearestSite,wallAddress,outsideDistrict,hallHalfM,roof
 import {stationRecord} from './atlas.mjs';
 import {boardingPose,support,move,walker,recoverWallPose} from './motion.mjs';
 import {reachableValve} from './maintenance.mjs';
-import {makeView} from './view.mjs';
+import {makeView,prepareStationView} from './view.mjs';
 import {makeFrontageWindow} from '../../kit/frontage-window.mjs';
 import {cityApproachView} from '../../kit/city-approach.mjs';
 import {atmosphere,layerWeight} from '../../kit/atmosphere.js';
@@ -38,7 +38,10 @@ function projectorReading(){
     field:opticsEnabled?contributions(p,eye,ray):{heads:[0,0],coverage:0},
     calibration:opticsEnabled?meter(p,eye).heads:[0,0]};
 }
-const view=makeView(canvas,{capture:false,cavityBackdrop:!!host,district,land:s=>stage?.stationLand?.(district,s),
+const preparation=new AbortController();
+addEventListener('pagehide',()=>preparation.abort(),{once:true});
+const preparedView=host?await prepareStationView(canvas,{capture:false,cavityBackdrop:true},preparation.signal):null;
+const view=makeView(canvas,{preparedView,capture:false,cavityBackdrop:!!host,district,land:s=>stage?.stationLand?.(district,s),
   habitats:s=>stage?.stationHabitats?.(district,s),pictureDestination:stage?.stationMeadowBridge,invalidatePictures:()=>{paint=null;},
   createHabitat:stage ? (gl,link)=>makeFrontageWindow(gl,link,host,installation,()=>{paint=null;}) : null,
   createDoor:stage?.stationMeadowBridge ? gl=>makeMeadowDoor(gl,s=>stage.stationMeadowBridge(s,true),()=>{paint=null;},stage.meadowWindTime) : null});

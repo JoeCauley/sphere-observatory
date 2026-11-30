@@ -496,7 +496,10 @@
   }
   function retireSurvey(){
     surveyLoad=null;surveyPreparation=null;surveyRetry=0;
-    if(surveyView){surveyView.nativeView?.dispose();surveyView.view?.dispose();surveyView.canvas?.remove();surveyView=null;}
+    if(surveyView){
+      surveyView.preparingComposite?.abort();
+      if(surveyView.preparingComposite && !surveyView.view)surveyView.canvas?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+      surveyView.nativeView?.dispose();surveyView.view?.dispose();surveyView.canvas?.remove();surveyView=null;}
   }
   let frontageCache=new WeakMap();
   function stationFrontages(district,station,route=station.routes?.[0]){
@@ -525,14 +528,14 @@
     const renderer=window.SphereApp.renderer;
     if(!renderer.geometry&&!renderer.geometryPreparation && renderer.gl.getExtension('KHR_parallel_shader_compile'))
       renderer.prepareGeometry().catch(error=>console.warn('Native ground preparation',error));
-    surveyPreparation=stationExterior(site.address,library().persistence==='file').then(({station,makeView,makeFrontageWindow,constrainExterior})=>{
+    surveyPreparation=stationExterior(site.address,library().persistence==='file').then(({station,makeView,prepareStationView,makeFrontageWindow,constrainExterior})=>{
       if(surveyLoad!==key)return;
       // Both renderers consume the same survey. Each uploads the new station
       // on its first draw after the detailed address changes.
       if(surveyView){
         Object.assign(surveyView,{station,key,item,pose:null,stamp:-Infinity,habitats:stationHabitats(district,station)});
       }else{
-        surveyView={makeView,makeFrontageWindow,constrainExterior,station,key,item,habitats:stationHabitats(district,station),districtKey:district.origin.key,
+        surveyView={makeView,prepareStationView,makeFrontageWindow,constrainExterior,station,key,item,habitats:stationHabitats(district,station),districtKey:district.origin.key,
           nearM:airOf(sceneOf(item)).nearM,stamp:-Infinity,compositeRetry:0};
       }
       window.SphereApp.draw();
@@ -546,14 +549,24 @@
     if(now<v.compositeRetry)return false;
     try{
       if(!v.view){
+        if(v.preparingComposite)return false;
         const canvas=v.canvas=document.createElement('canvas');
         canvas.setAttribute('aria-hidden','true');canvas.hidden=true;
         Object.assign(canvas.style,{position:'absolute',inset:'0',width:'100%',height:'100%',pointerEvents:'none'});
         const invalidate=()=>{v.pose=null;window.SphereApp.draw();};
-        v.view=v.makeView(canvas,{capture:false,composite:true,district,land:s=>stationLand(district,s),habitats:s=>stationHabitats(district,s),
+        const controller=v.preparingComposite=new AbortController();
+        v.prepareStationView(canvas,{capture:false,composite:true},controller.signal).then(preparedView=>{
+          if(controller.signal.aborted){const gl=canvas.getContext('webgl2');for(const p of Object.values(preparedView))gl.deleteProgram(p);return;}
+          v.view=v.makeView(canvas,{preparedView,capture:false,composite:true,district,land:s=>stationLand(district,s),habitats:s=>stationHabitats(district,s),
           createHabitat:(gl,link)=>v.makeFrontageWindow(gl,link,window,v.item,invalidate,{authoredOnly:true}),
           pictureDestination:stationMeadowBridge,invalidatePictures:invalidate});
-        view().after(canvas);
+          view().after(canvas);
+        }).catch(error=>{
+          if(controller.signal.aborted)return;
+          canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();v.canvas=null;
+          v.compositeRetry=performance.now()+3000;console.warn('Station graphics preparation',error);
+        }).finally(()=>{v.preparingComposite=null;if(!controller.signal.aborted)invalidate();});
+        return false;
       }
       v.view.load(v.station);
       v.canvas.dataset.station=v.key;
@@ -1566,13 +1579,13 @@
     return meadowDoor;
   }
   async function stationExterior(address,fileBacked){
-    const [{stationRecord},{makeView,prepareExteriorProgram},{exteriorMoveAllowed,constrainExterior},{makeFrontageWindow}]=await Promise.all([
+    const [{stationRecord},{makeView,prepareStationView,prepareExteriorProgram},{exteriorMoveAllowed,constrainExterior},{makeFrontageWindow}]=await Promise.all([
       import(new URL('packs/border-transport/0.10.0/atlas.mjs',base)),
       import(new URL('packs/border-transport/0.10.0/view.mjs',base)),
       import(new URL('packs/border-transport/0.10.0/motion.mjs',base)),
       import(new URL('packs/kit/frontage-window.mjs',base))]);
     const {station}=await stationRecord(address,false,fileBacked);
-    return {station,makeView,makeFrontageWindow,prepareExteriorProgram,exteriorMoveAllowed,constrainExterior};
+    return {station,makeView,prepareStationView,makeFrontageWindow,prepareExteriorProgram,exteriorMoveAllowed,constrainExterior};
   }
   function outfallAddress() {
     const lib=library(), edge=lib?.entry(outfallId)?.edge;

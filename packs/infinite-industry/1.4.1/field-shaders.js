@@ -166,7 +166,11 @@ void main(){
   // As the hexes become subpixel, integrate their area into their real district.
   float footprint=max(length(dFdx(local)),length(dFdy(local)));
   vec3 mean=mix(vec3(.35,.35,.308),(${vec(PALETTES.ambient.ground)}+${vec(PALETTES.hot.ground)}+${vec(PALETTES.cold.ground)})/3.,.8);
-  frag=vec4(fieldDisplay(mix(concrete,mean,smoothstep(w*.45,w*1.4,footprint))),1.);${depth}
+  // The geographic survey has 8 m texels in the mill yard. Let it own
+  // individual floor footprints after the finer road marks stop resolving.
+  float localCover=1.-smoothstep(2.,8.,footprint);
+  if(localCover<=0.)discard;
+  frag=vec4(fieldDisplay(mix(concrete,mean,smoothstep(w*.45,w*1.4,footprint)))*localCover,localCover);${depth}
   return;
  }
  vec3 lit=mix(concrete*.86,vec3(.32,.35,.33),smoothstep(12500.,19000.,d));

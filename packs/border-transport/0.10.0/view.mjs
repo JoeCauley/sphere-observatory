@@ -908,11 +908,19 @@ void main(){
  // Distant sightlines share the station's clear air below the approach band.
  frag=vec4(color*alpha,alpha);
 }`;
+export async function prepareStationView(canvas,{capture=true,cavityBackdrop=false,composite=false}={},signal){
+  const gl=canvas.getContext('webgl2',{antialias:true,alpha:composite||cavityBackdrop,preserveDrawingBuffer:capture});
+  if(!gl)throw Error('The crossing view requires WebGL 2.');
+  const {linkPrograms}=await import('../../kit/parallel-program.mjs');
+  const [program,sky,optics]=await linkPrograms(gl,[[vertex,fragment(false,true,0)],[skyVertex,skyFragment],
+    [skyVertex,opticalProgram(false,false,0)]],signal);
+  return {program,sky,optics};
+}
 export async function prepareExteriorProgram(canvas, logDepthFarM, signal) {
   const {linkProgram} = await import('../../kit/parallel-program.mjs');
   return linkProgram(canvas.getContext('webgl2'), vertex, fragment(false, false, logDepthFarM), signal);
 }
-export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null,shared=false,preparedProgram=null,composite=false,land=null,habitats=null,mainDepth=false,logDepthFarM=0,buildHall=stationMesh,createDoor=null,createHabitat=null,pictureDestination=null,invalidatePictures=null}={}) {
+export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null,shared=false,preparedProgram=null,preparedView=null,composite=false,land=null,habitats=null,mainDepth=false,logDepthFarM=0,buildHall=stationMesh,createDoor=null,createHabitat=null,pictureDestination=null,invalidatePictures=null}={}) {
   const hand=district?rightSign(district):1;
   const gl=canvas.getContext('webgl2',{antialias:true,alpha:composite||cavityBackdrop,preserveDrawingBuffer:capture});
   if(!gl)throw Error('The crossing view requires WebGL 2.');
@@ -928,7 +936,7 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
     gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;
   }
   // A stand-alone station owns its depth buffer. Shared views keep their host's projection.
-  const program=preparedProgram??link(vertex,fragment(mainDepth,!shared,logDepthFarM)),sky=shared?null:link(skyVertex,skyFragment);
+  const program=preparedProgram??preparedView?.program??link(vertex,fragment(mainDepth,!shared,logDepthFarM)),sky=shared?null:preparedView?.sky??link(skyVertex,skyFragment);
   const locations=(p,names)=>Object.fromEntries(names.map(n=>[n,gl.getUniformLocation(p,n)]));
   const opticNames=['opticsOn','opticEye','opticFan[0]','opticShape'];
   const enabled=new URLSearchParams(globalThis.window?.top?.location?.search??'').get('projection')!=='off';
@@ -1024,7 +1032,7 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
       requestedExterior=exteriorOnly;
       if(district && !exteriorOnly && instrumentStation!==s){instruments=drainBank(s.address.key,localStorage);instrumentStation=s;}
     },
-    dispose(){output?.dispose();if(optics)gl.deleteProgram(optics);if(opticBuffer)gl.deleteBuffer(opticBuffer);door?.dispose();habitat?.reset();pictures?.dispose();releasePlants();gl.deleteBuffer(hallBuffer);gl.deleteBuffer(cargoBuffer);if(wallBuffer)gl.deleteBuffer(wallBuffer);gl.deleteVertexArray(vao);gl.deleteProgram(program);if(sky)gl.deleteProgram(sky);
+    dispose(){output?.dispose();if(optics || preparedView?.optics)gl.deleteProgram(optics??preparedView.optics);if(opticBuffer)gl.deleteBuffer(opticBuffer);door?.dispose();habitat?.reset();pictures?.dispose();releasePlants();gl.deleteBuffer(hallBuffer);gl.deleteBuffer(cargoBuffer);if(wallBuffer)gl.deleteBuffer(wallBuffer);gl.deleteVertexArray(vao);gl.deleteProgram(program);if(sky)gl.deleteProgram(sky);
       if(composite)gl.getExtension('WEBGL_lose_context')?.loseContext();},
     draw(s,eye,yaw,pitch,time,idPass=false,direct=1,camera=null){
       const x=eye[0]+s.address.chainageM,z=eye[2]-s.widthM/2;
@@ -1106,7 +1114,7 @@ export function makeView(canvas,{capture=true,cavityBackdrop=false,district=null
       gl.enable(gl.DEPTH_TEST);
       if(active){
         if(!optics){
-          optics=link(skyVertex,opticalProgram(shared,mainDepth,logDepthFarM));
+          optics=preparedView?.optics??link(skyVertex,opticalProgram(shared,mainDepth,logDepthFarM));
           opticLoc=locations(optics,[...opticNames,'right','up','forward','lens','direct','depthScale','perspectiveDepth','linearColor']);
         }
         gl.useProgram(optics);gl.bindVertexArray(null);opticalUniforms(gl,opticLoc,place,eye,true);

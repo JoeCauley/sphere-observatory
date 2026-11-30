@@ -4,6 +4,7 @@ import {ZonePreparation} from '../../runtime/v1/preparation.js';
 import {createFacility,DATUM_M} from './facility.js';
 import {initialState,saveState,parseState,address,interact,canInteract,approachPose,boundedPitch} from './model.js';
 import {IndustryRenderer} from './renderer.js';
+import {prepareFieldGraphics} from './field-view.js';
 import {walkingContent} from './plant.js';
 import {transfer,transferPlace,barAt} from './transfer.js';
 import {millPlace} from './mill-site.js';
@@ -20,8 +21,14 @@ import {ascentShape,arrivalShape,advance,heightAt} from '../../kit/flight.js';
 const AIR={profile:'works-vapour',haze:[],blind:{baseM:7000,topM:8500,edgeM:700}};
 const quantile=(a,p)=>{const b=a.filter(Number.isFinite).sort((x,y)=>x-y);return b.length?b[Math.min(b.length-1,Math.floor(b.length*p))]:null;};
 const stats=values=>({median:quantile(values,.5),p95:quantile(values,.95),worst:values.filter(Number.isFinite).length?Math.max(...values.filter(Number.isFinite)):null});
-export function mountPack(host){
- const $=id=>document.getElementById(id),canvas=$('world'),lease=host.trackContext(canvas.getContext('webgl2',{alpha:!!window.frameElement?.dataset.worldKey,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:true}));
+export async function preparePack(host){
+ if(!window.frameElement?.dataset.worldKey)return;
+ const gl=document.getElementById('world').getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:true});
+ const lease=host.trackContext(gl);
+ return {lease,programs:await prepareFieldGraphics(gl,host.abort.signal)};
+}
+export function mountPack(host,prepared){
+ const $=id=>document.getElementById(id),canvas=$('world'),lease=prepared?.lease??host.trackContext(canvas.getContext('webgl2',{alpha:!!window.frameElement?.dataset.worldKey,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:true}));
  let state=initialState(),bookmark=structuredClone(state),saveRejected=null;const facility=createFacility(state.config),keys=new Set(),motion={speedMps:0};
  // 1.4.1: the ground is the water works and, around it, the pods (pod.js, plant.js). What stops a walker is the water works' own
  // account inside its hex and, in any other hex of a pod, that plant's list of solids. On the boulevards between districts the ground is open.
@@ -47,7 +54,7 @@ export function mountPack(host){
  // Arrival is a one-time visit command. Reload must continue the checkpoint.
  if(arrival){entryURL.searchParams.delete('arrival');history.replaceState(null,'',entryURL.href);}
  const preparation=new ZonePreparation(new URL('prepare-worker.js',import.meta.url),{build:state.config,maxResident:4,maxPacketBytes:2097152});
- let renderer;try{renderer=new IndustryRenderer(canvas,facility,preparation,lease);renderer.joinedSurface=!!stage;renderer.horizontalFov=stage?parent.SphereApp.getState().fov:null;}catch(e){preparation.dispose();throw e;}
+ let renderer;try{renderer=new IndustryRenderer(canvas,facility,preparation,lease,!!stage,prepared?.programs);renderer.horizontalFov=stage?parent.SphereApp.getState().fov:null;}catch(e){preparation.dispose();throw e;}
  let disposed=false,last=0,frame=0,hudTime=0,drag=null,tour=null,overview=null,liftTime=0,measurement=null,recording=null,recordingURL=null;
  // Contract state. A script moves the eye; `keep` is the place last stood in, which is what gets saved
  // while a script runs and afterwards until the controls are taken.
@@ -150,7 +157,7 @@ export function mountPack(host){
   flightFocal:()=>renderer.field.focal??1.428148,pose:()=>({...state.pose,altitudeM:state.pose.altitudeM-DATUM_M}),   // height above the works' ground
   ascend,begin(){if(script?.held)script.held=false;return arrived;},save(){try{persist();return true;}catch{return false;}},
   dispose(){window.dispatchEvent(new Event('pagehide'));},air:()=>({...structuredClone(AIR),blind:stage?null:AIR.blind}),
-  inspect:()=>({display:renderer.output?.inspect(),light:renderer.light,fov:renderer.field.horizontalFov,gpu:metrics.at(-1)?.gpuResolved,geometryBytes:renderer.info?.geometryBytes,air:renderer.airMemory?.reading,ready:preparation.resident.size>0,veil:+veilAt(stage?null:AIR.blind,state.pose.altitudeM-DATUM_M).toFixed(3),frames:frame,scripted:!!script,held:!!script?.held,lod:metrics[metrics.length-1]?.lod??null,drawCalls:metrics[metrics.length-1]?.drawCalls??null})};
+  inspect:()=>({display:renderer.output?.inspect(),light:renderer.light,fov:renderer.field.horizontalFov,gpu:metrics.at(-1)?.gpuResolved,geometryBytes:renderer.info?.ownedGpuBufferBytes,air:renderer.airMemory?.reading,ready:preparation.resident.size>0,veil:+veilAt(stage?null:AIR.blind,state.pose.altitudeM-DATUM_M).toFixed(3),frames:frame,scripted:!!script,held:!!script?.held,lod:metrics[metrics.length-1]?.lod??null,drawCalls:metrics[metrics.length-1]?.drawCalls??null})};
  $('exportEvidence').onclick=()=>download(new Blob([JSON.stringify(inspect(),null,2)],{type:'application/json'}),'Sphere-Infinite-Industry-II001-evidence.json');
  function finishRecording(){if(!recording)return;const active=recording;recording=null;$('record').textContent='Record walking route';active.stop();}
  $('record').onclick=()=>{if(measurement)return;if(recording){finishRecording();return;}if(!canvas.captureStream||typeof MediaRecorder==='undefined'){status('Recording unavailable in this browser.');return;}

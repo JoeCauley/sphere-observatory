@@ -5,7 +5,7 @@ import {clamp,address,toGlobal} from './coordinates.js';
 import {initialState,saveState,parseState,terrain,clearance,move,takeoff,stepTakeoff,landOnFoot,startSkimming,flightSpeed,sceneLight,guidedRoute,finishRoute,meadowRoute,landscapeRoute,grassEdgeRoute,routePose,blindBands,GROUND_DATUM,COMFORT_TURN_RAD_S,EYE} from './model.js';
 import {setStations,stationApron} from './landscape.js';
 import {meadowStationVisibility} from '../../border-transport/0.10.0/district.mjs';
-import {Renderer} from './renderer.js';
+import {Renderer,prepareMeadowGraphics} from './renderer.js';
 import {GrassStage} from './grass-stage.js';
 import {startLevelCruise,stepLevelCruise,stopLevelCruise,LEVEL_MIN_ALTITUDE_M,TERRAIN_UPPER_BOUND_M} from './level-cruise.js';
 import {createVeil,veilAt} from '../../kit/veil.js';
@@ -17,9 +17,15 @@ import {ascentShape,arrivalShape,advance,heightAt} from '../../kit/flight.js';
 // renderer exchanges the ordinary sky for the Sphere (0.9 to 1.1 of the Blind study height, which
 // is provisional and set in the panel). The renderer cross-fades there and draws no cloud, so the
 // kit veil is laid over the same band. No haze layers are declared.
-export function mountPack(host){
+export async function preparePack(host){
+  if(!window.frameElement?.dataset.worldKey)return;
+  const gl=document.getElementById('world').getContext('webgl2',{alpha:true,antialias:true,stencil:true,powerPreference:'high-performance',preserveDrawingBuffer:true});
+  const lease=host.trackContext(gl);
+  return {lease,programs:await prepareMeadowGraphics(gl,host.abort.signal)};
+}
+export function mountPack(host,prepared){
 const $=id=>document.getElementById(id),canvas=$('world');
-const lease=host.trackContext(canvas.getContext('webgl2',{alpha:!!window.frameElement?.dataset.worldKey,antialias:true,stencil:!!window.frameElement?.dataset.worldKey,powerPreference:'high-performance',preserveDrawingBuffer:true}));
+const lease=prepared?.lease??host.trackContext(canvas.getContext('webgl2',{alpha:!!window.frameElement?.dataset.worldKey,antialias:true,stencil:!!window.frameElement?.dataset.worldKey,powerPreference:'high-performance',preserveDrawingBuffer:true}));
 let state=initialState(),bookmark=structuredClone(state),route=null,routeTime=0,direction=1,paused=false,stage='Meadow ready · walk freely';
 const keys=new Set(),tappedKeys=new Set(),residency=new GrassStage({ground:terrain}),metrics=[],events=[],trace=[],demands=[];
 const measurements=[];
@@ -94,7 +100,7 @@ if(surfaceEntry?.geographic){
   state.pose.altitudeM=state.pose.mode==='walk'?floor:Math.max(floor,state.pose.altitudeM);
   state.skimEnabled=false;
 }
-let renderer;try{renderer=new Renderer(canvas,stageHost?{horizontalFov:surfaceEntry?.horizontalFov??parent.SphereApp.getState().fov,atlasShader:parent.SphereBiomeSurface.glsl(parent.SphereAtlas),backdrop:p=>stageHost.surfaceBackdrop(window,p)}:{});renderer.joinedSurface=!!stageHost; if(stageHost)renderer.lightAt=p=>stageHost.surfaceLight(window,{...p,altitudeM:p.altitudeM-GROUND_DATUM});}catch(e){$('error').hidden=false;$('error').textContent='The meadow could not start.\n'+e.message;throw e;}
+let renderer;try{renderer=new Renderer(canvas,stageHost?{joinedSurface:true,programs:prepared?.programs,horizontalFov:surfaceEntry?.horizontalFov??parent.SphereApp.getState().fov}:{}); if(stageHost)renderer.lightAt=p=>stageHost.surfaceLight(window,{...p,altitudeM:p.altitudeM-GROUND_DATUM});}catch(e){$('error').hidden=false;$('error').textContent='The meadow could not start.\n'+e.message;throw e;}
 function resize(){const dpr=window.frameElement?.dataset.worldKey && parent.SphereFieldCamera?.need(canvas) ? devicePixelRatio : Math.min(1,devicePixelRatio||1);canvas.width=Math.round(innerWidth*dpr);canvas.height=Math.round(innerHeight*dpr);}
 resize();host.listen(window,'resize',resize);syncUI();
 // Contract state. A script moves the eye; `keep` is the place last stood in, which is what gets saved

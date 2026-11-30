@@ -7,6 +7,16 @@ import {plant,solidVertices} from './plant.js';
 import {sectorKeys,cornerKey,worksModel} from './works.js';
 import {meshVertex,detailVertex,materialFragment,floorVertex,floorFragment,shadowVertex,shadowFragment,FIELD_OUT,DETAIL_OUT} from './field-shaders.js';
 
+const fieldRecipes=[[meshVertex,materialFragment],[detailVertex,materialFragment],[floorVertex,floorFragment],[shadowVertex,shadowFragment]];
+export async function prepareFieldGraphics(gl,signal){
+ const {linkPrograms}=await import('../../kit/parallel-program.mjs');
+ return (await linkPrograms(gl,fieldRecipes,signal)).map(p=>fieldUniforms(gl,p));
+}
+function fieldUniforms(gl,p){
+ const u={},count=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+ for(let i=0;i<count;i++){const name=gl.getActiveUniform(p,i).name;u[name]=gl.getUniformLocation(p,name);}
+ return {p,u};
+}
 // Link the field programs together. Chrome can compile the independent shaders
 // concurrently, and the ordinary and instanced fittings share one fragment shader.
 export function programs(gl,recipes){
@@ -25,9 +35,7 @@ export function programs(gl,recipes){
     const log=gl.getAttachedShaders(p).map(s=>gl.getShaderInfoLog(s)).filter(Boolean).join('\n');
     throw Error(log||gl.getProgramInfoLog(p));
    }
-   const u={},count=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
-   for(let i=0;i<count;i++){const name=gl.getActiveUniform(p,i).name;u[name]=gl.getUniformLocation(p,name);}
-   return {p,u};
+   return fieldUniforms(gl,p);
   });
  }catch(error){for(const p of pending)gl.deleteProgram(p);throw error;}
  finally{for(const s of compiled.values())gl.deleteShader(s);}
@@ -162,10 +170,9 @@ const cs=Array.from({length:6},(_,k)=>Math.cos((k+.5)*Math.PI/3));
 const sn=Array.from({length:6},(_,k)=>Math.sin((k+.5)*Math.PI/3));
 
 export class FieldView{
- constructor(gl){
-  this.gl=gl;this.msaa=Number(gl.getParameter(gl.SAMPLES)>1);[this.mesh,this.parts,this.floor,this.shade]=programs(gl,[
-   [meshVertex,materialFragment],[detailVertex,materialFragment],[floorVertex,floorFragment],[shadowVertex,shadowFragment]
-  ]);
+ constructor(gl,prepared){
+  this.gl=gl;this.msaa=Number(gl.getParameter(gl.SAMPLES)>1);
+  [this.mesh,this.parts,this.floor,this.shade]=prepared??programs(gl,fieldRecipes);
   this.shapes={};this.prototypes=new Map();this.detail=new Map();this.sectors=[];
   for(const k of kinds){const data=primitive(k);this.shapes[k]=indexed(gl,data,6);}
   const tile=[],r=DISTRICT_M/Math.sqrt(3);

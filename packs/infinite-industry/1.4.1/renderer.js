@@ -12,16 +12,21 @@ import {MillView} from './mill-view.js';
 import {airCamera,drawAir,retireAir} from '../../kit/air-camera.mjs';
 import {origin as millOrigin,vent} from './mill-site.js';
 
-export class IndustryRenderer extends Renderer {
- constructor(canvas,facility,preparation,lease){
-  super(canvas);
+export class IndustryRenderer {
+ constructor(canvas,facility,preparation,lease,joinedSurface=false,programs=null){
+  this.canvas=canvas;this.gl=lease.gl;this.joinedSurface=joinedSurface;
+  this.backdrop=joinedSurface?null:new Renderer(canvas);
+  this.queries=[];this.frame=0;this.ext=this.gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  const debug=this.gl.getExtension('WEBGL_debug_renderer_info');
+  this.info=this.backdrop?.info??{webglVersion:this.gl.getParameter(this.gl.VERSION),
+    renderer:this.gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL??this.gl.RENDERER),timerQuery:!!this.ext};
   this.facility=facility;this.preparation=preparation;this.lease=lease;
   this.batchNear=new Map();this.batchMiddle=new Map();this.batchFar=new Map();
   const gl=this.gl;
-  for(const key of ['terrainMesh','landmarkMesh','latticeMesh']){
-   const m=this[key];gl.deleteBuffer(m.buffer);gl.deleteVertexArray(m.vao);this[key]={count:0,bytes:0,draw(){}};
+  if(this.backdrop)for(const key of ['terrainMesh','landmarkMesh','latticeMesh']){
+   const m=this.backdrop[key];gl.deleteBuffer(m.buffer);gl.deleteVertexArray(m.vao);this.backdrop[key]={count:0,bytes:0,draw(){}};
   }
-  this.field=new FieldView(gl);
+  this.field=new FieldView(gl,programs);
   for(const z of facility.zones){
    this.batchMiddle.set(z.id,new Batch(gl,buildZone(facility.config,z.id,'middle')));
    this.batchFar.set(z.id,new Batch(gl,buildZone(facility.config,z.id,'far')));
@@ -92,7 +97,7 @@ export class IndustryRenderer extends Renderer {
    gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   }else{
-   try{m=super.draw(this.environment,this.emptyStage,{inspection:'surface',timing:false});}
+   try{m=this.backdrop.draw(this.environment,this.emptyStage,{inspection:'surface',timing:false});}
    finally{if(skip)gl.disable(gl.SCISSOR_TEST);}
   }
   field.begin(p,this.canvas.width/this.canvas.height);
@@ -125,7 +130,12 @@ export class IndustryRenderer extends Renderer {
   this.trianglesPeak=Math.max(this.trianglesPeak,this.actualTriangles);
   this.info.plants=field.sectors.length+' instanced factory types, '+(field.shown??0)+' detailed hexes in view';
   this.info.ownedGpuBufferBytes=this.lease.inspect().bufferBytes;
-  return {...m,renderCpuMs:performance.now()-started,drawCalls:this.actualDrawCalls,triangles:this.actualTriangles,
+  const gpuResolved=[];this.frame++;
+  while(this.ext && this.queries.length && gl.getQueryParameter(this.queries[0].query,gl.QUERY_RESULT_AVAILABLE)){
+   const {query,frame}=this.queries.shift(),disjoint=gl.getParameter(this.ext.GPU_DISJOINT_EXT);
+   gpuResolved.push({frame,ms:disjoint?null:gl.getQueryParameter(query,gl.QUERY_RESULT)/1e6,disjoint});gl.deleteQuery(query);
+  }
+  return {...m,gpuResolved,renderCpuMs:performance.now()-started,drawCalls:this.actualDrawCalls,triangles:this.actualTriangles,
    uploadBytes:this.frameUploads,uploadCpuMs:this.uploadCpuMs,motionPreparationMs,gpuBytes:this.info.ownedGpuBufferBytes,
    gpuTextureBytes:0,lod:far?'far':this.batchNear.size?'near / middle':'middle fallback',
    residentZones:this.batchNear.size,origin:sharedFrame.origin};

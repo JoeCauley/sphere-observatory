@@ -237,6 +237,7 @@ export function createBridgeBiome(gl,{createProvider,depthTestPicture=false}) {
     }
     try {
       provider??=createProvider(gl);
+      if(!provider)return false;
       if(live) nearResident=true;
       else if(!retain && nearResident) {
         provider.releaseNear?.(); nearResident=false;
