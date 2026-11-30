@@ -18,6 +18,29 @@
   'use strict';
 
   const UNIT = 5, WIDTH = 64;
+  const surveyBase = new URL('assets/surface-survey/',document.currentScript.src);
+  async function readSurveys(){
+    const get=async url=>{const r=await fetch(new URL(url,surveyBase));if(!r.ok)throw Error('Surface survey '+url+' returned '+r.status);return r;};
+    const sites=await (await get('survey.json')).json();
+    let rows=0;
+    for(const site of sites){
+      site.row=rows;
+      let rgba=new Uint8Array(await (await get(site.id+'.rgba')).arrayBuffer()),size=site.width;
+      if(size!==128 || rgba.length!==size*size*4)throw Error('Invalid surface survey '+site.id);
+      site.levels=[];
+      while(size>=1){
+        site.levels.push(rgba);rows+=Math.ceil(size*size/WIDTH);
+        if(size===1)break;
+        const half=size/2,next=new Uint8Array(half*half*4);
+        for(let y=0;y<half;y++)for(let x=0;x<half;x++)for(let k=0;k<4;k++){
+          const i=(2*y*size+2*x)*4+k;
+          next[(y*half+x)*4+k]=Math.round((rgba[i]+rgba[i+4]+rgba[i+4*size]+rgba[i+4*size+4])/4);
+        }
+        size=half;rgba=next;
+      }
+    }
+    return {sites,rows};
+  }
   const SLOT = 'surfaceMaterial(q,delta,footprint,ts*uRadius)';
   const PATTERNS = { field: 0, works: 1, plain: 2 };
   const BLANK = 0, CONSTRUCTION = 1, INSTALLED = 2;
@@ -32,6 +55,17 @@ uniform float uAtlasRadiusKm;
 uniform vec3 uAtlasAxis,uAtlasRight,uAtlasUp;
 uniform vec4 uBorderChart,uBorderSurvey,uTransportChart,uTransportWidths,uMineralFrontage;
 uniform vec4 uAtlasLocalEast,uAtlasLocalNorth,uAtlasLocalGrid;
+uniform vec4 uWorksSurvey,uMeadowSurvey;
+vec3 surveyLevel(vec2 uv,int level,int row){
+ int side=128;
+ for(int i=0;i<7;i++){if(i>=level)break;row+=(side*side+63)/64;side/=2;}
+ vec2 at=uv*float(side)-.5;ivec2 base=ivec2(floor(at));vec2 f=fract(at);vec3 result=vec3(0.);
+ for(int y=0;y<2;y++)for(int x=0;x<2;x++){
+  ivec2 q=clamp(base+ivec2(x,y),ivec2(0),ivec2(side-1));int i=q.y*side+q.x;
+  result+=texelFetch(uInstalledBiomes,ivec2(i%64,row+i/64),0).rgb*(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y);
+ }
+ return result;
+}
 uniform vec2 uAtlasObserverLatitude,uAtlasLocalHalls,uAtlasLocalMineral;uniform float uAtlasSteelReach;uniform vec4 uSurveyPaving;uniform vec3 uSurveyDoors,uSurveyHalfWidths;
 float transportCoverage(float d,float halfWidth,float pixelKm){
  float halfPixel=max(.0001,pixelKm*.5);
@@ -71,25 +105,24 @@ vec3 installedBiomeMaterial(vec3 original,vec3 q,vec3 delta,float pixel,float di
   vec2 offset=p/max(bounds.xy,vec2(.000001));
   bool inside=bounds.z>.5 ? dot(offset,offset)<=1. : max(abs(offset.x),abs(offset.y))<=1.;
   if(P.a>1.5 && inside){
-   float footprintRadius=bounds.z>.5?length(offset):max(abs(offset.x),abs(offset.y));
-   float regionCover=1.-smoothstep(.82,1.,footprintRadius);
-   vec3 surrounding=mix(original,col,mapWeight);
    ownerWeight=1.;
+   // A placed plot has its surveyed material even with all near meshes evicted.
+   // The angular pixel footprint filters the exact assignment at its perimeter.
+   float radial=bounds.z>.5?length(offset):max(abs(offset.x),abs(offset.y));
+   float edgeAA=max(.0000001,fwidth(radial));
+   float coverage=smoothstep(-edgeAA,edgeAA,1.-radial);
    vec3 look=P.rgb;
-   if(A.a<.5){float w=sin(p.x*9.+sin(p.y*7.)*1.7)*sin(p.y*11.+sin(p.x*5.)*1.3);look=mix(P.rgb,A.rgb,smoothstep(-.2,.6,w));}
-   else if(A.a<1.5){vec2 g=abs(fract(p*6.)-.5);
-    float works=1.-smoothstep(.03,.09,min(g.x,g.y));
-    look=mix(P.rgb,A.rgb,works*.32);}
-   col=mix(P.rgb,look,detail);
-   // Atlas coordinates in kilometres keep the regional pattern fixed during banking and reversal.
-   vec2 km=p*vec2(ATLAS_TAU*.5/n*cos(mid),ROW*.5)*uAtlasRadiusKm;
-   float pixelKm=pixel*uAtlasRadiusKm;
-   float province=(sin(km.x/547.+.8*sin(km.y/806.))+sin(km.y/391.-km.x/1117.))*.5;
-   float district=sin(km.x/91.+sin(km.y/134.))*cos(km.y/76.-km.x/210.);
-   float modulation=.12*province*(1.-smoothstep(110.,550.,pixelKm))+.06*district*(1.-smoothstep(18.,92.,pixelKm));
-   float orbital=smoothstep(20000.,500000.,distanceKm);
-   vec3 localColor=clamp(col*(1.+modulation),0.,1.);
-   col=mix(surrounding,mix(localColor,surrounding,.40*orbital),regionCover);
+   vec4 tile=bounds.w==1.?uWorksSurvey:uMeadowSurvey;
+   if(bounds.w>0. && tile.w>0. && distanceKm<500.){
+    vec2 en=tile.xy+vec2(dot(delta,uAtlasLocalEast.xyz),dot(delta,uAtlasLocalNorth.xyz));
+    vec2 uv=en*tile.w+.5;
+    if(all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.)))){
+     float level=clamp(log2(max(1.,max(length(dFdx(uv)),length(dFdy(uv)))*128.)),0.,7.);
+     int lo=int(floor(level));
+     look=mix(surveyLevel(uv,lo,int(tile.z)),surveyLevel(uv,min(lo+1,7),int(tile.z)),fract(level));
+    }
+   }
+   col=mix(mix(original,col,mapWeight),look,coverage);
   }else if(P.a>.5 && P.a<1.5){
    float stripe=abs(fract((p.x+p.y)*7.)-.5);
    col=mix(col,vec3(.62,.44,.12),.10+(1.-smoothstep(.12,.2,stripe))*.42*detail);
@@ -261,17 +294,17 @@ float visibleReceiverLight(int kind,vec3 d,vec3 q,float depth,int diskIndex){
   }
 
   // The final band stores normalized half-extents and the ellipse flag.
-  function build(A, installed, lookOf, declared) {
+  function build(A, installed, lookOf, declared, surveys=[]) {
     const data = new Float32Array(WIDTH * A.ROWS * 3 * 4), byPlot = new Map(installed.map(item => [item.plot, item]));
     let construction = 0;
     for (let index = 0; index < A.TOTAL; index++) {
       const p = A.plot(index), at = (p.row * WIDTH + p.col) * 4, accent = ((p.row + A.ROWS) * WIDTH + p.col) * 4, item = byPlot.get(index);
       if (item) {
-        const look = lookOf(item) ?? {}, albedo = look.albedo ?? [0.4, 0.4, 0.4], second = look.accent ?? albedo;
+        const look = lookOf(item) ?? {}, survey=surveys.find(s=>s.id===(item.packId??item.id)), albedo = survey?.mean ?? look.albedo ?? [0.4, 0.4, 0.4], second = look.accent ?? albedo;
         data.set([albedo[0], albedo[1], albedo[2], INSTALLED], at);
         data.set([second[0], second[1], second[2], PATTERNS[look.pattern] ?? PATTERNS.plain], accent);
         const bounds=item.footprint;
-        data.set([bounds?.east??1,bounds?.north??1,bounds?.shape==='ellipse'?1:0,0],accent+WIDTH*A.ROWS*4);
+        data.set([bounds?.east??1,bounds?.north??1,bounds?.shape==='ellipse'?1:0,survey?surveys.indexOf(survey)+1:0],accent+WIDTH*A.ROWS*4);
       } else if (declared.has(index)) { data[at + 3] = CONSTRUCTION; construction++; }
       else data[at + 3] = BLANK;
     }
@@ -306,6 +339,8 @@ float visibleReceiverLight(int kind,vec3 d,vec3 q,float depth,int diskIndex){
     let compiled = null, texture = null, disposed = false, enabled = true;
 
     const [{chartFor},{farEdgeM,halfLengthM},apronRules,{surveyForestWalk}]=await Promise.all([import('./packs/kit/surface-route.js'),import('./packs/kit/border-profile.js'),import('./packs/border-transport/0.10.0/district.mjs'),import('./packs/super-jungle/1.0.0/forest-walk.mjs')]);
+    const surveys=await readSurveys(),{project}=await import('./packs/kit/surface-route.js');
+    let surveyHomes=[],atlasPixels=null;
     let revision=0,mineralFrontage=[0,0,0,0],transportChart=[0,0,0,0],transportWidths=[0,0,0,0],borderChart=[0,0,0,0],borderSurvey=[0,0,0,0];
     let border=null;
     const districtUniforms=new WeakMap();
@@ -320,7 +355,11 @@ float visibleReceiverLight(int kind,vec3 d,vec3 q,float depth,int diskIndex){
     }
     function upload() {
       const started = performance.now(), items = library.placed().filter(item => Number.isInteger(item.plot) && !item.occurrence);
-      const built = build(A, items, item => library.pack(item.packId)?.overview, new Set(library.underConstruction()));
+      const built = build(A, items, item => library.pack(item.packId)?.overview, new Set(library.underConstruction()),surveys.sites);
+      surveyHomes=surveys.sites.map(site=>{
+        const item=items.find(i=>(i.packId??i.id)===site.id);
+        return item?A.byId(item.plotId):null;
+      });
       const placed=library.placed();border=placed.find(i=>i.transport);
       const d=border?.transport;
       const forestItems=placed.filter(i=>i.occurrence?.biome===1&&i.occurrence.tree&&i.detailInstalled!==false);
@@ -344,9 +383,32 @@ float visibleReceiverLight(int kind,vec3 d,vec3 q,float depth,int diskIndex){
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, WIDTH, built.height, 0, gl.RGBA, gl.FLOAT, built.data);
+      if(!atlasPixels){
+        const totalRows=built.height+surveys.rows;
+        atlasPixels=new Float32Array(WIDTH*totalRows*4);
+        atlasPixels.set(built.data);
+        let row=built.height;
+        for(const site of surveys.sites)for(const level of site.levels){
+          for(let i=0;i<level.length;i++)atlasPixels[row*WIDTH*4+i]=level[i]/255;
+          row+=Math.ceil(level.length/(WIDTH*4));
+        }
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,WIDTH,totalRows,0,gl.RGBA,gl.FLOAT,atlasPixels);
+      }else{
+        // Survey pixels are immutable. Only dirty assignment spans go to the GPU.
+        for(let row=0;row<built.height;row++){
+          let first=WIDTH,last=-1;
+          for(let x=0;x<WIDTH;x++)for(let c=0;c<4;c++){
+            const i=(row*WIDTH+x)*4+c;
+            if(built.data[i]!==atlasPixels[i]){first=Math.min(first,x);last=x;atlasPixels[i]=built.data[i];}
+          }
+          if(last>=first){
+            const i=(row*WIDTH+first)*4,n=last-first+1;
+            gl.texSubImage2D(gl.TEXTURE_2D,0,first,row,n,1,gl.RGBA,gl.FLOAT,atlasPixels.subarray(i,i+4*n));
+          }
+        }
+      }
       gl.bindTexture(gl.TEXTURE_2D, priorBinding); gl.activeTexture(priorActive);
-      Object.assign(state, { plots: A.TOTAL, installed: library.installed().filter(i=>Number.isInteger(i.plot)).length, placed: items.length, construction: built.construction, textureBytes: built.data.byteLength, buildMs: +(performance.now() - started).toFixed(2) });
+      Object.assign(state, { plots: A.TOTAL, installed: library.installed().filter(i=>Number.isInteger(i.plot)).length, placed: items.length, construction: built.construction, textureBytes: atlasPixels.byteLength, buildMs: +(performance.now() - started).toFixed(2) });
       window.SphereApp.draw();
     }
 
@@ -362,6 +424,13 @@ float visibleReceiverLight(int kind,vec3 d,vec3 q,float depth,int diskIndex){
           lon=Math.atan2(M.dot(q,frame.up),M.dot(q,frame.right)),c=Math.cos(lat),r=core.radius,tau=2*Math.PI;
         const east=M.sub(M.mul(frame.up,Math.cos(lon)),M.mul(frame.right,Math.sin(lon)));
         const north=M.sub(M.mul(frame.axis,c),M.mul(M.add(M.mul(frame.right,Math.cos(lon)),M.mul(frame.up,Math.sin(lon))),Math.sin(lat)));
+        for(let i=0;i<surveys.sites.length;i++){
+          const site=surveys.sites[i],home=surveyHomes[i],u=i===0?uniforms.uWorksSurvey:uniforms.uMeadowSurvey;
+          const p=home && project(home,lat,lon,r*1000);
+          if(p && Math.hypot(p.eastM-site.center[0],p.northM-site.center[1])<500000)
+            gl.uniform4f(u,(p.eastM-site.center[0])*.001,(p.northM-site.center[1])*.001,A.ROWS*3+site.row,1000/site.spanM);
+          else gl.uniform4f(u,0,0,0,0);
+        }
         const row=Math.round((lat+A.LIMIT)/A.ROW);
         const longitudeGap=(step,origin=0)=>{const n=(lon-origin)/step;return (n-Math.round(n))*step*c*r;};
         const rowGap=i=>longitudeGap(tau/A.columns(Math.max(0,Math.min(A.ROWS-1,i))),-Math.PI);

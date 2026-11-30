@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+import {sites,tileWidth,tileSpanM,bakeSite} from '../surface-survey.mjs';
+const out=new URL('../assets/surface-survey/',import.meta.url);
+fs.mkdirSync(out,{recursive:true});
+const records=[];
+for(const site of sites){
+  const {rgba,mean}=bakeSite(site);
+  fs.writeFileSync(new URL(site.id+'.rgba',out),rgba);
+  records.push({id:site.id,center:site.center,spanM:tileSpanM,width:tileWidth,mean});
+}
+fs.writeFileSync(new URL('survey.json',out),JSON.stringify(records,null,2)+'\n');

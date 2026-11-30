@@ -1,0 +1,73 @@
+import {locate} from './packs/infinite-industry/1.4.1/pod.js';
+import {plant, DATUM_M} from './packs/infinite-industry/1.4.1/plant.js';
+import {PALETTES} from './packs/infinite-industry/1.4.1/works.js';
+import {createFacility, selection} from './packs/infinite-industry/1.4.1/facility.js';
+import {terrain} from './packs/infinite-meadow/1.3.0/landscape.js';
+import {surfaceNoise} from './packs/infinite-meadow/1.3.0/meadow-surface.js';
+import {origin as mill} from './packs/infinite-industry/1.4.1/mill-site.js';
+
+const works = createFacility(selection());
+const paving = [.35,.35,.308];
+const roofs = new Map();
+function envelopes(hex) {
+  let row = roofs.get(hex.id);
+  if (!row) {
+    row = plant(hex).solids.filter(s => !s.fine && (s.k==='box' || s.k==='cyl' || s.k==='sph'));
+    if (roofs.size >= 32) roofs.delete(roofs.keys().next().value);
+    roofs.set(hex.id,row);
+  }
+  return row;
+}
+export function worksSurface(e,n) {
+  const {district,pod,hex} = locate(e,n);
+  let color=pod?PALETTES[pod.temperature].ground:paving, height=0, bearing=district.rot;
+  if (hex?.waterWorks) {
+    const [x,z]=works.toLocal(e,n);
+    for (const part of works.solids) {
+      const dx=x-part.x,dz=z-part.z;
+      const inside=part.kind==='box'?Math.abs(dx)<=part.hx && Math.abs(dz)<=part.hz:Math.hypot(dx,dz)<=part.r;
+      if (inside && part.top>height) {height=part.top;color=PALETTES.ambient.body;bearing=works.config.orientation*Math.PI/3;}
+    }
+  } else if (hex) {
+    const [x,z]=hex.toLocal(e,n);
+    for (const part of envelopes(hex)) {
+      const dx=x-part.x,dz=z-part.z;
+      if(part.k==='box'){
+        const c=Math.cos(part.rot),s=Math.sin(part.rot),top=part.y+part.hy;
+        if(top>height && Math.abs(dx*c+dz*s)<=part.hx && Math.abs(dz*c-dx*s)<=part.hz){
+          height=top;color=part.c;bearing=hex.rot+part.rot;
+        }
+      } else {
+        const radial=dx*dx+dz*dz;
+        if(radial>part.r*part.r)continue;
+        const top=part.k==='cyl'?part.y+part.h:part.y+Math.sqrt(part.r*part.r-radial);
+        if(top>height){height=top;color=part.c;}
+      }
+    }
+  }
+  return {color,height:DATUM_M+height,bearing,owner:hex?.id??district.key};
+}
+export function meadowSurface(e,n) {
+  const tone=.12*(surfaceNoise(e,n,256)-.5)+.16*(surfaceNoise(e,n,16)-.5)+.10*(surfaceNoise(e,n,4)-.5);
+  const f=.15+.62/3+.25*.5;
+  return {color:[.055+(.25-.055)*f,.12+(.33-.12)*f,.014+(.080-.014)*f].map(x=>x*(.94+tone)),height:terrain(e,n),owner:'infinite-meadow'};
+}
+export const tileWidth=128, tileSpanM=1024;
+export const sites=[{id:'infinite-industry',center:mill,sample:worksSurface},{id:'infinite-meadow',center:[0,0],sample:meadowSurface}];
+// Four sub-samples retain the area of unresolved roof strips. RGB is linear albedo.
+// The alpha channel records the highest sampled surface above the local datum.
+export function bakeSite(site) {
+  const rgba=new Uint8Array(tileWidth*tileWidth*4),mean=[0,0,0],step=tileSpanM/tileWidth;
+  for(let y=0;y<tileWidth;y++)for(let x=0;x<tileWidth;x++){
+    const color=[0,0,0];let h=0;
+    for(const dx of [.25,.75])for(const dy of [.25,.75]){
+      const sample=site.sample(site.center[0]+(x+dx-tileWidth/2)*step,site.center[1]+(y+dy-tileWidth/2)*step);
+      for(let c=0;c<3;c++)color[c]+=sample.color[c]/4;
+      h=Math.max(h,sample.height);
+    }
+    const offset=(y*tileWidth+x)*4;
+    for(let c=0;c<3;c++){mean[c]+=color[c]/(tileWidth*tileWidth);rgba[offset+c]=Math.round(255*color[c]);}
+    rgba[offset+3]=Math.min(255,Math.round(h));
+  }
+  return {rgba,mean};
+}
