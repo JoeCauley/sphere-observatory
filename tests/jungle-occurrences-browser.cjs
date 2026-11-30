@@ -28,7 +28,12 @@ const r={samples:[]},write=()=>fs.writeFileSync(path.join(dir,'occurrences.json'
     await p.getByRole('tab',{name:'Explore'}).click();
     await p.evaluate(()=>document.getElementById('atlasPlaces').open=true);
     await p.locator('#atlasPlaceList').getByRole('button',{name,exact:true}).last().click();
-    await p.waitForFunction(place=>document.querySelector('#atlasPlaceStatus').textContent==='Returned to '+place+'.',name);
+    await p.waitForFunction(place=>{
+      const status=document.querySelector('#atlasPlaceStatus').textContent;
+      if(status==='Returned to '+place+'.')return true;
+      if(status&&status!=='Returning to '+place+'.')throw new Error(status);
+      return false;
+    },name);
     await ready(id);
   }
   async function snap(tag){const s=await get();assert.equal(s.frameCount,1);console.log(tag,s.id,s.occurrence);r.samples.push({tag,...s});write();await p.screenshot({path:path.join(dir,tag+'.png')});}
@@ -88,6 +93,7 @@ const r={samples:[]},write=()=>fs.writeFileSync(path.join(dir,'occurrences.json'
   const keys=await p.evaluate(()=>{const l=SphereBiomeLibrary,storage=l.saveStorage();document.querySelector('#stageFrame iframe').contentWindow.SphereBiome.save();
    return ['super-jungle','super-jungle-reference'].map(id=>{const key=l.sceneInfo(id).saveKey;return {key,stored:JSON.parse(storage.getItem(key))?.occurrence};});});
   await p.reload({waitUntil:'domcontentloaded'});
+  await p.waitForFunction(()=>window.SphereLoading?.ready&&document.querySelector('#sceneLoading').hidden&&document.querySelector('#stageFrame iframe')?.surfaceEntry?.active);
   await p.waitForFunction(()=>window.SphereBiomeLibrary?.entry('super-jungle-reference')?.name.includes('Reference Grove'));
   await enableAtlas();
   assert(await row(/Reference Grove/).getByRole('button',{name:'Visit',exact:true}).isVisible());
