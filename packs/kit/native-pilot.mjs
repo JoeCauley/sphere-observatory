@@ -85,7 +85,7 @@ function jungleOpening(start){
     return [-1.10,0,.23].every(h=>!Number.isFinite(landing.probe(s,M.add(first,M.mul(up,h*.001)),M.mul(delta,1/length),length+.00018).distance));
   };
   const ground=(eastM,northM)=>floor(stateAt({...start,eastM,northM}));
-  return findOpening(start,g.perp,ground,headroom,clear);
+  return findOpening(start,g.perp,ground,headroom,clear,[g.entrance,g.exit]);
 }
 function skyLeg(start,end,arrival,resolve,returnPose){
   if(walker)host.SphereLanding.release(walker);walker=null;
@@ -219,7 +219,7 @@ function tick(time){
   const nearFall=fall&&distance(fall.local)<distance(o.tree.local);
   const landmark=nearFall?fall.local:(o.tree??o.fork)?.local;
   const range=landmark?Math.hypot(pose.eastM-landmark.eastM,pose.northM-landmark.northM):0;
-  const text=held?'Holding above the survey':(pose.mode==='walk'?'On foot':'Flight')+' · '+(nearFall?'Fallen giant':o.tree?'Buttressed tree':'Mineral fork')+' · '+(range>=1000?(range/1000).toFixed(1)+' km':Math.round(range)+' m');
+  const text=held?'Holding above the survey':(pose.mode==='walk'?'On foot':'Flight')+' Â· '+(nearFall?'Fallen giant':o.tree?'Buttressed tree':'Mineral fork')+' Â· '+(range>=1000?(range/1000).toFixed(1)+' km':Math.round(range)+' m');
   if(label.textContent!==text)label.textContent=text;
   frames++;if(first){first();first=null;}
   raf=requestAnimationFrame(tick);

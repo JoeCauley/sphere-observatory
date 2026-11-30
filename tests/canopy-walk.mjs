@@ -70,7 +70,13 @@ for(const result of cases){
  const below={eastM:g.bank[0],northM:g.bank[1],altitudeM:feetAt(...g.bank)+1.7,mode:'walk'};
  assert(!headroom(below),'The starting bank should be covered');
  const gap=findOpening(below,g.perp,feetAt,p=>!insideWarren(g,p)&&headroom(p),shoulder);assert(gap&&!insideWarren(g,gap)&&headroom(gap),'A real opening must lead into a clear air column');
- go(gap.eastM,gap.northM,'departing through the warren');go(...g.bank,'returning below the roof');
+ go(gap.eastM,gap.northM,'departing through the warren');
+ // At a bank-side Atlas mark the perpendicular bearing meets the pool slope.
+ // Walk the alternative route through the room's actual opening before lift-off.
+ const bankSide=g.bank.map((v,i)=>v+1.05*g.axis[i]+1.48*g.perp[i]);
+ go(...bankSide,'bank-side departure');const sidePose={eastM:bankSide[0],northM:bankSide[1],altitudeM:feetAt(...bankSide)+1.7,mode:'walk'};
+ const sideOpening=findOpening(sidePose,g.perp,feetAt,p=>!insideWarren(g,p)&&headroom(p),shoulder,[g.entrance,g.exit]);
+ assert(sideOpening,'The marked bank needs a way to open sky');go(sideOpening.eastM,sideOpening.northM,'bank-side exit');go(...g.bank,'returning below the roof');
  console.log('Clear lift column',g.habit,gap.eastM,gap.northM,Math.hypot(gap.eastM-below.eastM,gap.northM-below.northM));
  assert.deepEqual(surveyForestWalk({...state,time:9},o,globalThis,district).network,g);
  // Survey actual collision on both shoulders and the centre of every metre of tread.
