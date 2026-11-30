@@ -8,6 +8,8 @@ import {boardingPose,support,move,walker,recoverWallPose} from './motion.mjs';
 import {reachableValve} from './maintenance.mjs';
 import {makeView} from './view.mjs';
 import {makeFrontageWindow} from '../../kit/frontage-window.mjs';
+import {cityApproachView} from '../../kit/city-approach.mjs';
+import {atmosphere,layerWeight} from '../../kit/atmosphere.js';
 import {stationMouth} from '../../kit/border-frontage.mjs';
 import {makeMeadowDoor} from './meadow-door.mjs';
 import {inFreightOpening,freightObstruction} from './freight-bay.mjs';
@@ -143,6 +145,10 @@ function ascend({toAltitudeM=24000}={}){
 }
 function begin(){if(held){held=false;hudDirty=true;}return arrived;}
 const airRules=library?.pack(id)?.atmosphereRules,nearM=airRules?.nearM??18000,farM=airRules?.farM??24000;
+const cityFocal=atmosphere('city-thin').focal,stationFocal=airRules?.focal??1.428148;
+function flightFocal(){
+  return script?.city?cityFocal+(stationFocal-cityFocal)*layerWeight(18,145,pose.altitudeM):stationFocal;
+}
 const nearScale=32,nearMark=Math.log1p(nearM/nearScale),farMark=nearMark+1.25;
 function altitudeMark(h){
   if(h<=nearM)return Math.log1p(Math.max(0,h)/nearScale);
@@ -157,13 +163,11 @@ function altitudeAt(mark){
 function approach(end,height,city){
   const above=Math.max(0,height-end.altitudeM),run=6000*above/(above+1500);
   if(city){
-    const blend=(lo,hi)=>{const t=Math.max(0,Math.min(1,(above-lo)/(hi-lo)));return t*t*(3-2*t);};
-    // At tower height the flight is already over the protected Service
-    // street. Look across the blocks, then line up with the door for landing.
-    const overBlocks=blend(280,3200),streetTurn=blend(12,140),high=blend(700,8500);
-    const streetPitch=-.13-.35*above/(above+600);
-    return {...end,eastM:end.eastM-4200*overBlocks,northM:end.northM-6900*above/(above+1500),altitudeM:height,
-      yaw:end.yaw+1.94*streetTurn*(1-.60*high),pitch:streetTurn*streetPitch*(1-high)-1.26*high};
+    const view=cityApproachView(height),streetTurn=1-layerWeight(12,140,above);
+    const across=4200*(1-layerWeight(280,3200,above));
+    const setback=6900*above/(above+1500)+18000*(1-layerWeight(700,14000,above));
+    return {...end,eastM:end.eastM-across,northM:end.northM-setback,altitudeM:height,
+      yaw:end.yaw+(Math.PI*.55-view.yaw)*streetTurn,pitch:view.pitch*streetTurn};
   }
   return {...end,northM:end.northM-run,altitudeM:height,pitch:-Math.atan2(above,run+15)};
 }
@@ -290,7 +294,7 @@ function frame(now){
   if(visible && (host?.SphereFieldCamera?.need(canvas) || !paint || paint.pose!==pose || paint.time!==time || paint.direct!==direct || paint.station!==station ||
       paint.windTime!==windTime || paint.hydraulic!==hydraulic || paint.width!==width || paint.height!==height || view.habitatNeedsFrame || script || draws<2)){
     // Preserve Main's horizontal lens through a hand-flown geographic entry, including resizes.
-    const camera=size?{width,height}:{};
+    const camera=size?{width,height,focal:flightFocal()}:{focal:flightFocal()};
     // The open roof and freight well see the shell above the district horizon.
     if(vacuum)Object.assign(camera,{vacuum:true,groundWeight:1,airWeight:0});
     if(entry?.horizontalFov && height>0)camera.focal=width/height/Math.tan(entry.horizontalFov*Math.PI/360);
@@ -331,7 +335,7 @@ el('class').onchange=board;el('mode').onclick=toggleMode;
 el('retry').onclick=()=>{issue='';hudDirty=true;if(view.bridgeError)view.retryBridge();if(lockedPending)void lock(lockedPending);else if(!station)start().catch(failed);};
 function dispose(){if(dead)return;save();dead=true;cancelAnimationFrame(raf);if(script)settle('taken-over');events.abort();view.dispose();}
 addEventListener('pagehide',dispose,{once:true,signal});
-window.SphereBiome={id,version,contract:'sphere-biome/1',ready,arrived,begin,ascend,save,dispose,pose:()=>({...pose}),air:()=>({haze:[],blind:null}),
+window.SphereBiome={id,version,contract:'sphere-biome/1',ready,arrived,begin,ascend,save,dispose,flightFocal,pose:()=>({...pose}),air:()=>({haze:[],blind:null}),
   environment:()=>pose && station?borderEnvironment(district,station,pose):null,roofBackdropWeight:()=>view.roofBackdropWeight,
   frontage:(atDoor=false, reach=serviceGalleryDepthM)=>{
     const mouth=stationMouth(station,pose.eastM-site.x,pose.northM+station.widthM/2);

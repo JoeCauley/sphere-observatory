@@ -738,7 +738,7 @@
       camera.mode,s.playing,s.quality,devicePixelRatio,document.getElementById('adaptivePreview')?.checked].join('/');
     if(c.regionalKey===key || now-(c.regionalStamp??-Infinity)<40)return true;
     const pose=geography.mainPose(s,item,camera,SphereAtlas,SphereWorld);
-    pose.fov=c.frame.surfaceEntry?.horizontalFov??2*Math.atan(rect.width/rect.height/recipe.focal)*180/Math.PI;
+    pose.fov=c.frame.surfaceEntry?.horizontalFov??2*Math.atan(rect.width/rect.height/(api.flightFocal?.()??recipe.focal))*180/Math.PI;
     pose.geometryDetail=false;pose.antialias=Math.min(pose.antialias??0,1);
     if(recipe.density===0 && !item.transport){pose.clouds=false;pose.textureDetail=false;pose.richMaterials=false;}
     if(lowVacuum){
@@ -1140,6 +1140,25 @@
   }
 
   /* ---- Arrival: come down instead of appearing ---- */
+  // A pack can walk out of a building before it climbs. Follow the moving
+  // pilot so preparation, a blocked exit, and a cancelled walk stay quiet.
+  async function audibleAscent(opened, api, toAltitudeM, onLift) {
+    const play = () => { sound('lift', api ? 16 : 24); onLift?.(); };
+    if (!api) { play(); return ascend(opened.frame); }
+    let height = api.pose().altitudeM, frame;
+    function watch() {
+      if (current !== opened) return;
+      const pose = api.pose();
+      if (pose.mode === 'flight' && pose.altitudeM > height + .00001) { play(); return; }
+      height = pose.altitudeM;
+      frame = requestAnimationFrame(watch);
+    }
+    try {
+      const lifting = api.ascend({toAltitudeM, handoff: true});
+      watch();
+      return await lifting;
+    } finally { cancelAnimationFrame(frame); }
+  }
 
   // Main moves along the view line above a region, by equal ratios of height in equal times.
   async function sinkMain(P, fromKm, toKm, duration, ease) {
@@ -1201,7 +1220,7 @@
   function stationCamera(opened,scene,core){
     const api=opened.frame.contentWindow.SphereBiome,rect=opened.frame.getBoundingClientRect();
     const p=geography.mainPose(core,library().entry(opened.id),api.pose(),SphereAtlas,SphereWorld);
-    return {...p,fov:opened.frame.surfaceEntry?.horizontalFov??2*Math.atan(rect.width/rect.height/airOf(scene).focal)*180/Math.PI};
+    return {...p,fov:opened.frame.surfaceEntry?.horizontalFov??2*Math.atan(rect.width/rect.height/(api.flightFocal?.()??airOf(scene).focal))*180/Math.PI};
   }
   async function glideStationCamera(start,end,valid){
     const worldKey=library().world.key;
@@ -1297,8 +1316,7 @@
       let low = false;   // the scene itself climbed to the handoff height
       let clouded = null;   // the host cloud, when it came over the scene during its climb
       if (scene.contract || scene.ascent) {
-        label('Lifting off · your place here is kept');
-        sound('lift', scene.contract ? 16 : 24);
+        label('Preparing to depart');
         const api = scene.contract ? here.frame.contentWindow?.SphereBiome : null;
         // A biome that declares a Duck Blind climbs into the middle of it and stops there, in cloud.
         let blind = null; try { blind = api?.air?.().blind ?? null; } catch {}
@@ -1312,7 +1330,8 @@
           if(current!==here)return;
         }
         if (scene.contract && typeof api?.ascend !== 'function') throw Error('The departure pack could not start its ascent.');
-        const lifting = scene.contract ? Promise.resolve(api.ascend({ toAltitudeM: blind ? (blind.baseM + blind.topM) / 2 : scene.transport?scene.atmosphereRules.farM:HANDOFF_KM * 1000, handoff: true })) : ascend(here.frame);
+        const liftHeight = blind ? (blind.baseM + blind.topM) / 2 : scene.transport ? scene.atmosphereRules.farM : HANDOFF_KM * 1000;
+        const lifting = audibleAscent(here, api, liftHeight, () => label('Lifting off · your place here is kept'));
         if (api && blind) clouded = cloudOverAscent(api, lifting);
         const result = await lifting;
         if (result === 'taken-over' || result === 'blocked') {
@@ -1412,8 +1431,8 @@
       const rehearsal = rehearse(A, HANDOFF_KM, 12000);   // behind the scene, while it lifts off
       let blind = null; try { blind = api.air().blind ?? null; } catch {}
       if(!blind){await rehearsal;if(current!==leaving)return true;await prepareClearDeparture(leaving,scene);if(current!==leaving)return true;}
-      sound('lift', 16);
-      const lifting = Promise.resolve(api.ascend({ toAltitudeM: blind ? (blind.baseM + blind.topM) / 2 : scene.transport?scene.atmosphereRules.farM:HANDOFF_KM * 1000, handoff: true }));
+      const liftHeight = blind ? (blind.baseM + blind.topM) / 2 : scene.transport ? scene.atmosphereRules.farM : HANDOFF_KM * 1000;
+      const lifting = audibleAscent(leaving, api, liftHeight);
       if(blind)useAir(scene);
       const clouded = blind ? cloudOverAscent(api, lifting) : null;
       const result = await lifting;

@@ -27,6 +27,7 @@
  * for you; the ramps they use to mount a block are the only way you get up.
  */
 import { ascentShape, arrivalShape, advance, heightAt } from '../../kit/flight.js';   // shared pacing; the kit is not a pack
+import {cityApproachView,cityStreetHeightM} from '../../kit/city-approach.mjs';
 const ID = 'sideways-city', VERSION = '1.0.0', SAVE_KEY = 'sphere-biome:' + ID + ':' + VERSION;
 import {CELL, PLINTH, CURB, EYE, RAMP, RAMP_HALF, hash, cell, local, index, ground, solid} from './ground.js';
 import {COMMON,cityPlaneShaders,lightUniforms} from './streets.mjs';
@@ -277,8 +278,8 @@ function ascend(options) {
 }
 let resolveArrived; const arrived = new Promise(r => { resolveArrived = r; });
 function arriveFromAir(keep, fromM, hold, viaBlind) {
-  const to = { eastM: 0, northM: -150, altitudeM: 60, yaw: 0, pitch: -.32, mode: 'flight' }, high = fromM > 2400;
-  const from = high ? { ...to, northM: -1650, altitudeM: Math.min(fromM, 4e6), pitch: -1.5, yaw: to.yaw - 1.6 } :   // and turns as it comes down
+  const to = { eastM: 0, northM: -150, altitudeM: cityStreetHeightM, ...cityApproachView(cityStreetHeightM), mode: 'flight' }, high = fromM > 2400;
+  const from = high ? { ...to, northM: -1650, altitudeM: Math.min(fromM, 4e6), ...cityApproachView(fromM,fromM) } :
     { ...to, northM: -5200, altitudeM: 2400, pitch: -.42 };
   pose = { ...from }; status('On approach.');
   // From a great height the descent starts at full pace (the host's picture was already falling) and settles at the end.

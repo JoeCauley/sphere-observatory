@@ -67,7 +67,7 @@
     },
     {
       "id": "sideways-city",
-      "border": {"exterior":"./exterior.mjs"},
+      "border": {"exterior":"./exterior.mjs","coverage":"region"},
       "atmosphere": "city-thin",
       "name": "The Sideways City",
       "version": "1.0.0",

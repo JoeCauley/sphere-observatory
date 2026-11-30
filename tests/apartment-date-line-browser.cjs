@@ -10,12 +10,17 @@ function observeFlight(destination) {
   const stage = SphereStageFrame;
   const start = SphereApp.cameraSample().position.slice();
   const trace = window.orchardFlight = {
-    throughDoor: false, lift: null, largestPreparationMoveKm: 0,
+    throughDoor: false, lift: null, liftSounds: [], largestPreparationMoveKm: 0,
     hiddenReceiverFrames: 0, hiddenReceiverOwnedAtlas: false
+  };
+  const voice = SphereStageVoices.lift;
+  SphereStageVoices.lift = function(...args) {
+    trace.liftSounds.push(document.querySelector('#stageFrame iframe')?.contentWindow.SphereBiome?.pose());
+    return voice.apply(this, args);
   };
   let underway = false;
   function sample() {
-    if (!stage.flying && underway) return;
+    if (!stage.flying && underway) { SphereStageVoices.lift = voice; return; }
     if (stage.flying) {
       underway = true;
       const frame = document.querySelector('#stageFrame iframe');
@@ -80,6 +85,10 @@ async function stationaryArrival() {
     const flight = await page.evaluate(() => window.orchardFlight);
     assert(flight.throughDoor, 'The traveler must walk through the physical doorway before lifting off');
     assert(flight.lift && flight.lift.northM > 4 && flight.lift.altitudeM < 4, 'Lift-off starts on the sidewalk');
+    assert.equal(flight.liftSounds.length, 1, 'One audible ascent cue per departure');
+    const cue = flight.liftSounds[0];
+    assert(cue.mode === 'flight' && cue.northM > 4 && cue.altitudeM > 1.79 && cue.altitudeM < 3,
+      'The ascent sound begins as the pilot gains height above the sidewalk');
     assert(flight.largestPreparationMoveKm < .001, 'Preparing the receiving view must leave the departure camera in place');
     assert(flight.hiddenReceiverFrames > 0 && !flight.hiddenReceiverOwnedAtlas, 'The hidden destination must not own the Atlas position');
     const station = await ready(page, destination);
@@ -132,7 +141,7 @@ async function stationaryArrival() {
     await ready(page);
     await picker.selectOption({label: 'Date Line Exchange'});
     await page.evaluate(id => {
-      const trace = window.cityApproach = {doors: [], firstDrawM: 0, lostCityFrames: 0};
+      const trace = window.cityApproach = {doors: [], firstDrawM: 0, lostCityFrames: 0, overhead: {}};
       function sample() {
         const frame = document.querySelector('#stageFrame iframe');
         const api = frame?.contentWindow.SphereBiome;
@@ -141,6 +150,11 @@ async function stationaryArrival() {
           const w = api.inspect().habitatWindow;
           const city = w?.id === 'sideways-city' && w.mode === 'exterior' && w.draws > 0 && !w.error;
           if (city && !trace.firstDrawM) trace.firstDrawM = height;
+          for (const metre of [20000, 12000, 8000, 4000, 1000]) {
+            if (!trace.overhead[metre] && height <= metre) trace.overhead[metre] = {
+              height, pitch: api.pose().pitch, focal: api.flightFocal(), opacity: city ? w.exteriorWeight : 0
+            };
+          }
           if (height <= 2500 && height >= 100) {
             if (!city || w.exteriorWeight < .99) trace.lostCityFrames++;
             else if (!trace.doors.includes(w.aperture)) trace.doors.push(w.aperture);
@@ -155,7 +169,14 @@ async function stationaryArrival() {
     await page.waitForFunction(id => !SphereStageFrame.flying && SphereStageFrame.lastArrival?.to === id &&
       SphereStageFrame.lastArrival.status === 'arrived', destination, {timeout: 180000});
     const approach = await page.evaluate(() => window.cityApproach);
-    assert(approach.firstDrawM > 2500, 'The City must draw before the final turn');
+    assert(approach.firstDrawM > 20000, 'The City starts drawing in its ordinary regional handoff');
+    // Pitches in degrees from a direct 1A-to-City flight, matched by eye height.
+    for (const [metre, degrees] of [[20000,-57], [12000,-54], [8000,-51], [4000,-46], [1000,-37]]) {
+      const sample = approach.overhead[metre];
+      assert(sample && sample.opacity >= (metre === 20000 ? .75 : .99), 'City coverage at '+metre+' m');
+      assert(Math.abs(sample.pitch*180/Math.PI-degrees) < 2, 'Direct City descent pitch at '+metre+' m');
+      assert.equal(sample.focal, 1.19);
+    }
     assert.deepEqual(approach.doors.map(key => key.split('/').pop()), ['trunk', 'heavy', 'carrier', 'service']);
     assert.equal(approach.lostCityFrames, 0, 'Flying past a different entrance must not replace the City with regional ground');
     assert.deepEqual(errors, []);

@@ -5,7 +5,7 @@ import {frontageFrame} from './station-exterior.mjs';
 import {createBridgeBiome,projectAperture} from './bridge-biome.mjs';
 import {trialSettings} from './doorway-trial.mjs';
 import {lightFor} from './destination-light.mjs';
-import {layerWeight} from './atmosphere.js';
+import {atmosphere,layerWeight} from './atmosphere.js';
 import {apronRunM,hallHalfM} from '../border-transport/0.10.0/district.mjs';
 
 const vertex=`#version 300 es
@@ -119,6 +119,16 @@ export function makeFrontageWindow(gl,link,host,border,invalidate,{authoredOnly=
       const door=doors.find(d=>d.side===at.side && d.route===at.route);
       const face=stage.stationFrontages(border.transport,station,at.route)[at.side];
       if(face.exterior){
+        const definition=lib.pack(lib.entry(face.instanceId)?.packId);
+        if(definition?.border?.coverage==='region'){
+          // This exterior authors the surrounding landscape. Its own altitude
+          // band controls visibility even when the nearest entrance is kilometres away.
+          const air=definition.atmosphereRules??atmosphere(definition.atmosphere);
+          const groundRange=Math.hypot(-at.depth,Math.max(0,Math.abs(eye[0])-hallHalfM));
+          if(eye[1]>air.farM*1.5 || groundRange>air.farM*3)return null;
+          const weight=layerWeight(air.nearM,air.farM,eye[1])*layerWeight(air.farM*2,air.farM*3,groundRange);
+          return {door,outside:true,weight};
+        }
         // A street continues along the entire face. Resolve it before the
         // buildings fill the view, including when the pilot looks along the wall.
         const range=Math.hypot(-at.depth,Math.max(0,Math.abs(eye[0])-hallHalfM),Math.max(0,eye[1]));
