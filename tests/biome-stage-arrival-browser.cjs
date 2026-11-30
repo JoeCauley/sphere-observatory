@@ -255,8 +255,14 @@ async function main() {
     await observeStatus();
     await visit(industryName);
     checkSuccess(await terminal(industry, 'arrived', 'arrival'), industry);
+    // A running mill advances its real production clock during takeoff.
+    // Pause its machinery so a byte-for-byte comparison measures recovery.
+    await page.frameLocator('#stageFrame iframe').getByLabel('Pause machinery').evaluate(control => {
+      if (!control.checked) control.click();
+    });
     await saveCurrent();
     const industryDeparture = await saved(industry);
+    assert.equal(JSON.parse(industryDeparture).state.processPlaying, false);
     await observeStatus();
     await page.evaluate(id => {
       const travel = SphereJourney.travel, original = travel.request;
