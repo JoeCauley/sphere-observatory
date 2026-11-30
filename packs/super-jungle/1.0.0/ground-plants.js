@@ -111,7 +111,7 @@ function heliconia(variant){
 
 let prototypes;
 const cellM=16;
-function gardenCell(state,frame,stand,map,i,j){
+function gardenCell(state,frame,stand,map,soil,i,j){
   const g=stand.network,instances=[],salt=g.seed|0,mid=map.plane((i+.5)*cellM,(j+.5)*cellM);
   const patch={id:g.id+'/'+i+'/'+j,center:[mid[0],SphereGround.height(state,frame,...mid),mid[1]],radius:.017,instances};
   for(let k=0;k<34;k++){
@@ -125,7 +125,7 @@ function gardenCell(state,frame,stand,map,i,j){
     if(random(3)>cover)continue;
     const mat=kind===0?[.079,.190,.055]:kind===1?[.053,.133,.055]:[.085,.145,.057];
     const [a,b]=map.plane(x,z);if(!SphereGround.canPlant(state,frame,a,b,1.4))continue;
-    const y=SphereGround.height(state,frame,a,b);
+    const y=soil(a,b);if(y==null)continue;
     const th=random(5)*tau,shade=.72+.50*random(6),size=(kind===0?.65:kind===1?.56:.70)+random(4)*(kind===0?1.38:1.05);
     const proto=prototypes[kind*2+(random(7)>.53?1:0)];
     instances.push(env.createInstance({prototypeId:proto.id,origin:[a,y+.000005,b],scale:.001*size,quaternion:[0,Math.sin(th*.5),0,Math.cos(th*.5)],colour:[...mat.map(v=>v*shade),1],phase:random(8),addressKey:patch.id+'/'+k,boundsRadius:.0026*size}));
@@ -137,7 +137,8 @@ function gardenCell(state,frame,stand,map,i,j){
     const [a,b]=map.plane(x,z);if(!SphereGround.canPlant(state,frame,a,b,1.8))continue;
     const [u,v]=SphereJungleSoil.poolCoordinates(g,x,z);if(Math.hypot(u/3.75,v/3.05)<1.4)continue;
     const type=k%2,colour=type?[.058,.181,.069,1]:[.051,.148,.073,1];
-    const y=SphereGround.height(state,frame,a,b),yaw=rnd(105)*tau,size=(type?.78:1.20)+rnd(107)*.99;
+    const y=soil(a,b);if(y==null)continue;
+    const yaw=rnd(105)*tau,size=(type?.78:1.20)+rnd(107)*.99;
     const proto=prototypes[6+2*type+(rnd(106)>.5?1:0)];
     instances.push(env.createInstance({prototypeId:proto.id,origin:[a,y,b],scale:.001*size,quaternion:[0,Math.sin(yaw*.5),0,Math.cos(yaw*.5)],colour,phase:rnd(113),addressKey:patch.id+'/sapling/'+k,boundsRadius:.0068*size}));
   }
@@ -158,9 +159,10 @@ function garden(state,stand){
   if(cam[1]>.20||SphereJungleSoil.corridor(stand,x,z)>218){clear();return null;}
   const i0=Math.floor(x/cellM),j0=Math.floor(z/cellM),id=i0+'/'+j0;
   if(id!==resident.id){
+    const soil=SphereGround.plantingSurface(state);if(!soil)return null;
     const next=new Map();
     for(let j=j0-3;j<=j0+3;j++)for(let i=i0-3;i<=i0+3;i++){
-      const key=i+'/'+j;next.set(key,cells.get(key)||gardenCell(state,frame,stand,map,i,j));
+      const key=i+'/'+j;next.set(key,cells.get(key)||gardenCell(state,frame,stand,map,soil,i,j));
     }
     resident.cells=next;resident.id=id;model.patches=[...next.values()];
   }

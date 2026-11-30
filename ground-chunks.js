@@ -126,7 +126,7 @@ function bounds(s){const f=frame(s),p=f.local(s.position);
  // uploaded vertices, collision and geographic addresses remain exact.
  const centre=v=>{const q=v/SIZE,n=Math.round(q);return Math.abs(q-n)<HYSTERESIS?n:Math.floor(q);};
  return {x:centre(p[0]),z:centre(p[2]),f};}
-function build(s,cx,cz,cells=FINE,centre=[cx,cz],identity=null){const f=frame(s),geometry=jobGeometry(s,cx,cz,cells,centre),geography=identity?.geography||geometry.geography,meshKey=identity?.key||cacheKey(s,{geography,cells}),mesh=new S.Mesh(f.origin,f.basis,'Connected terrain · '+cx+','+cz),{loX,loZ,spanX,spanZ}=geometry,step=spanX/cells,stepZ=spanZ/cells;
+function build(s,cx,cz,cells=FINE,centre=[cx,cz],identity=null){const f=frame(s),geometry=jobGeometry(s,cx,cz,cells,centre),geography=identity?.geography||geometry.geography,meshKey=identity?.key||cacheKey(s,{geography,cells}),mesh=new S.Mesh(f.origin,f.basis,'Connected terrain Â· '+cx+','+cz),{loX,loZ,spanX,spanZ}=geometry,step=spanX/cells,stepZ=spanZ/cells;
  // The authored province already supplies connected land, water and gardens.
  // Its residency cells carry support ownership, never duplicate that mesh or
  // resample every river segment to generate a second invisible height field.
@@ -153,7 +153,10 @@ function build(s,cx,cz,cells=FINE,centre=[cx,cz],identity=null){const f=frame(s)
    if(!levels.has(key))levels.set(key,root.SphereJungleSoil.resolution(grove,...groveChart.inverse(loX+(i+.5)*step,loZ+(j+.5)*stepZ)));
    return levels.get(key);
  };
+ // Keep ranges into the rendered soil vertices. A vertical collision ray may hit a crown first.
+ const soilOffsets=groveChart?new Uint32Array(cells*cells+1):null;
  for(let j=0;j<cells;j++)for(let i=0;i<cells;i++){const x=loX+i*step,z=loZ+j*stepZ;
+  if(soilOffsets)soilOffsets[j*cells+i]=mesh.data.length/11;
   if(groveChart){
    const n=subdivision(i,j),edges=[[i,j-1],[i+1,j],[i,j+1],[i-1,j]].map(([a,b])=>Math.max(n,subdivision(a,b)));
    if(n>1||edges.some(k=>k>1)){root.SphereJungleSoil.refine(x,z,step,n,edges,sample,triangle);continue;}
@@ -164,6 +167,7 @@ function build(s,cx,cz,cells=FINE,centre=[cx,cz],identity=null){const f=frame(s)
    const ring=[a,...(j===0?[sample(x+step/2,z)]:[]),b,...(i===cells-1?[sample(x+step,z+stepZ/2)]:[]),c,...(j===cells-1?[sample(x+step/2,z+stepZ)]:[]),d,...(i===0?[sample(x,z+stepZ/2)]:[])],middle=sample(x+step/2,z+stepZ/2);for(let k=0;k<ring.length;k++)triangle(middle,ring[(k+1)%ring.length],ring[k]);
   }else {triangle(a,c,b);triangle(a,d,c);}
  }
+ if(soilOffsets){soilOffsets[cells*cells]=mesh.data.length/11;mesh.ground.soilOffsets=soilOffsets;}
  const floorTriangles=mesh.triangles.slice();if(clip){mesh.ground.rim=clip.finish();mesh.ground.solid=p=>clip.margin(p)>=0;}
  // Shared geographic normals; neither the LOD nor the owning chunk changes
  // lighting at a join. Geometry and collision still use the same triangles.
@@ -353,7 +357,7 @@ function build(s,cx,cz,cells=FINE,centre=[cx,cz],identity=null){const f=frame(s)
    (x,z)=>height(s,f,x,z,survey),props);
  mesh.finish({deferBVH:true});mesh.bvh=S.packBVH(mesh.triangles);delete mesh.triangles;mesh.ground.floor=mesh.bvh;if(mesh.ground.rim)delete mesh.ground.rim.floor;delete mesh.ground.solid;mesh.ground.props=props;mesh.chunk={x:cx,z:cz,cells,revision:2,cellId:geography.cellId,key:meshKey,renderKey:renderKey(s)};mesh.ground.rim&&(mesh.ground.rim.key=meshKey);return mesh;
 }
-function sizeOf(mesh){const tree=t=>t?.packedTriangles?t.packedTriangles.byteLength+t.nodes.byteLength:0,wall=mesh.ground.rim?.wall;return mesh.vertices.byteLength+tree(mesh.bvh)+(mesh.ground.floor===mesh.bvh?0:tree(mesh.ground.floor))+(wall?wall.vertices.byteLength+tree(wall.bvh):0);}
+function sizeOf(mesh){const tree=t=>t?.packedTriangles?t.packedTriangles.byteLength+t.nodes.byteLength:0,wall=mesh.ground.rim?.wall;return mesh.vertices.byteLength+(mesh.ground.soilOffsets?.byteLength||0)+tree(mesh.bvh)+(mesh.ground.floor===mesh.bvh?0:tree(mesh.ground.floor))+(wall?wall.vertices.byteLength+tree(wall.bvh):0);}
 function trim(extra=0){
  if(bytes+extra<=budget)return;
  const protectedKeys=new Set([...(active?.wanted||[]),...(target?.wanted||[]),...(rebaseReady?.wanted||[])]),candidates=[...cache].filter(([k])=>!protectedKeys.has(k)).sort((a,b)=>a[1].supportPriority-b[1].supportPriority||a[1].lastUsed-b[1].lastUsed);
@@ -404,6 +408,24 @@ function rimCut(s){const groups=neighbourhood(s),rims=groups.map(m=>m.ground.rim
  return {key:active.signature,index,cuts,ends,origin:groups[0].origin,basis:groups[0].basis};
 }
 function geometry(s){const groups=neighbourhood(s);return groups.flatMap(m=>m.ground.rim?[m,m.ground.rim.wall]:m.count?[m]:[]);}
+function plantingSurface(s){
+ const groups=neighbourhood(s).filter(tile=>tile.ground.soilOffsets);
+ if(!groups.length)return null;
+ return (x,z)=>{
+  const mesh=groups.find(tile=>{const b=tile.ground.bounds;return x>=b[0]&&x<b[2]&&z>=b[1]&&z<b[3];});
+  if(!mesh)return null;
+  const {bounds,soilOffsets}=mesh.ground,n=mesh.chunk.cells;
+  const i=Math.floor((x-bounds[0])*n/(bounds[2]-bounds[0])),j=Math.floor((z-bounds[1])*n/(bounds[3]-bounds[1])),cell=Math.min(n-1,j)*n+Math.min(n-1,i);
+  const v=mesh.vertices;
+  for(let k=soilOffsets[cell]*11;k<soilOffsets[cell+1]*11;k+=33){
+   const ax=v[k],az=v[k+2],bx=v[k+11]-ax,bz=v[k+13]-az,cx=v[k+22]-ax,cz=v[k+24]-az,det=bx*cz-bz*cx;
+   if(Math.abs(det)<1e-15)continue;
+   const u=((x-ax)*cz-(z-az)*cx)/det,w=(bx*(z-az)-bz*(x-ax))/det;
+   if(u>=-1e-5&&w>=-1e-5&&u+w<=1.00001)return v[k+1]+u*(v[k+12]-v[k+1])+w*(v[k+23]-v[k+1]);
+  }
+  return null;
+ };
+}
 function ground(s,x,z){const [cx,cz]=owner(x,z),mesh=neighbourhood(s).find(m=>x>=m.ground.bounds[0]&&x<m.ground.bounds[2]&&z>=m.ground.bounds[1]&&z<m.ground.bounds[3]);if(!mesh)return -Infinity;const hit={},t=S.rayBVH([x,10,z],[0,-1,0],mesh.ground.floor,Infinity,hit);return hit.normal?10-t:-Infinity;}
 function surfaceSupport(s,q){
  if(!enabled(s)||active?.id!==renderKey(s))return null;
@@ -422,7 +444,7 @@ function controller(s){const f=frame(s);f.ground={connected:true,sample:(x,z)=>g
 function suspend(){worker?.terminate();worker=null;pending=null;active=null;target=null;rebase=null;rebaseReady=null;generation++;revision++;}
 function setBudget(value){if(!Number.isFinite(value)||value<1)throw Error('Invalid ground budget');budget=value;trim(0);}
 function dispose(){suspend();cache.clear();bytes=0;waits=0;clock=0;cancelled=0;evictions=0;budget=BUDGET;}
-root.SphereGround={suspend,dispose,enabled,frame,geographic,height,owner,build,neighbourhood,geometry,rimCut,ground,surfaceSupport,controller,request,pump,rebaseWalking,addressAt,geographicCell,cacheKey,renderKey,setBudget,available(s){if(!enabled(s))return false;request(s);const p=frame(s).local(s.position);return active?.id===renderKey(s)&&active.groups.some(m=>m.chunk.cells===FINE&&p[0]>=m.ground.bounds[0]&&p[0]<m.ground.bounds[2]&&p[2]>=m.ground.bounds[1]&&p[2]<m.ground.bounds[3]);},SIZE,FINE,COARSE,support(s,x,z){request(s);const ok=active?.id===renderKey(s)&&active.groups.some(m=>m.chunk.cells===FINE&&x>=m.ground.bounds[0]&&x<m.ground.bounds[2]&&z>=m.ground.bounds[1]&&z<m.ground.bounds[3]);if(!ok)waits++;return ok;},ready(s){if(rebase&&renderKey(s)===rebase.from){if(!rebaseReady)return false;rebaseWalking(s);}request(s);return active?.signature===renderKey(s)+':'+bounds(s).x+':'+bounds(s).z;},has(mesh){return [...cache.values()].some(e=>e.mesh===mesh||e.mesh.ground.rim?.wall===mesh)||pending?.hydrated===mesh||pending?.hydrated?.ground.rim?.wall===mesh;},get revision(){return revision;},get needsFrame(){return !!target;},get info(){return {chunks:active?.groups.length||0,cache:cache.size,bytes:bytes+(pending?.mesh?sizeOf(pending.mesh):0),pendingBytes:pending?.mesh?sizeOf(pending.mesh):0,budget,buildMs,queue:target?[...target.wanted].filter(k=>!cacheUsable(k,target.id)).length:0,waits,cancelled,evictions,stableIdentity:true};}};
+root.SphereGround={suspend,dispose,enabled,frame,geographic,height,owner,build,neighbourhood,geometry,rimCut,ground,plantingSurface,surfaceSupport,controller,request,pump,rebaseWalking,addressAt,geographicCell,cacheKey,renderKey,setBudget,available(s){if(!enabled(s))return false;request(s);const p=frame(s).local(s.position);return active?.id===renderKey(s)&&active.groups.some(m=>m.chunk.cells===FINE&&p[0]>=m.ground.bounds[0]&&p[0]<m.ground.bounds[2]&&p[2]>=m.ground.bounds[1]&&p[2]<m.ground.bounds[3]);},SIZE,FINE,COARSE,support(s,x,z){request(s);const ok=active?.id===renderKey(s)&&active.groups.some(m=>m.chunk.cells===FINE&&x>=m.ground.bounds[0]&&x<m.ground.bounds[2]&&z>=m.ground.bounds[1]&&z<m.ground.bounds[3]);if(!ok)waits++;return ok;},ready(s){if(rebase&&renderKey(s)===rebase.from){if(!rebaseReady)return false;rebaseWalking(s);}request(s);return active?.signature===renderKey(s)+':'+bounds(s).x+':'+bounds(s).z;},has(mesh){return [...cache.values()].some(e=>e.mesh===mesh||e.mesh.ground.rim?.wall===mesh)||pending?.hydrated===mesh||pending?.hydrated?.ground.rim?.wall===mesh;},get revision(){return revision;},get needsFrame(){return !!target;},get info(){return {chunks:active?.groups.length||0,cache:cache.size,bytes:bytes+(pending?.mesh?sizeOf(pending.mesh):0),pendingBytes:pending?.mesh?sizeOf(pending.mesh):0,budget,buildMs,queue:target?[...target.wanted].filter(k=>!cacheUsable(k,target.id)).length:0,waits,cancelled,evictions,stableIdentity:true};}};
 root.SphereGround.setForestAtlas=setForestAtlas;
 root.SphereGround.forestStand=localStand;
 root.SphereGround.canPlant=(s,f,x,z,radius)=>{const q=M.norm(f.world([x,0,z])),survey=localSurvey(s);return !C.missing(q,s)&&!M.inBreach(q,s)&&(!survey||plantingOffset(survey,q,s)>radius+2);};

@@ -33,7 +33,17 @@ for(const result of cases){
   assert(elapsed<4000,label+' did not converge');return floor();
  };
  const first=g.paths[0].nodes[0],p=at(first[0],first[2]);p[1]+=S.EYE+.00002;s.position=frame.world(p);
- G.neighbourhood(s);s.walkPosition=p;let count=0,maxErr=0;
+ const soilTiles=G.neighbourhood(s);s.walkPosition=p;let count=0,maxErr=0;
+ globalThis.window??=globalThis;require('../instanced-environment.js');require('../packs/super-jungle/1.0.0/ground-plants.js');
+ const plants=SphereGrovePlants.garden(s,stand).patches.flatMap(p=>p.instances);
+ for(const plant of plants.filter((_,i)=>i%23===0)){
+  const [x,y,z]=plant.origin,tile=soilTiles.find(t=>{const b=t.ground.bounds;return t.ground.soilOffsets&&x>=b[0]&&x<b[2]&&z>=b[1]&&z<b[3];});
+  assert(tile);const {bounds,soilOffsets}=tile.ground,n=tile.chunk.cells,col=Math.floor((x-bounds[0])*n/(bounds[2]-bounds[0])),row=Math.floor((z-bounds[1])*n/(bounds[3]-bounds[1])),cell=row*n+col,triangles=[];
+  for(let k=soilOffsets[cell]*11;k<soilOffsets[cell+1]*11;k+=33)triangles.push([0,11,22].map(i=>[tile.vertices[k+i],tile.vertices[k+i+1],tile.vertices[k+i+2]]));
+  const hit={},d=S.rayBVH([x,1,z],[0,-1,0],S.packBVH(triangles),Infinity,hit);
+  assert(hit.normal&&Math.abs(y-(1-d))<=.000006,'A planted root should meet the rendered soil');
+ }
+ SphereGrovePlants.clear();
  const route=g.paths.flatMap(r=>r.nodes.map(n=>({node:n,name:r.name})));
  for(const dir of [1,-1]){
   for(const {node:[x,y,z],name} of dir===1?route:[...route].reverse()){

@@ -19,6 +19,7 @@ onmessage=async ({data})=>{
   const mesh=SphereGround.build(state,job.x,job.z,job.cells,job.centre,job),wall=mesh.ground.rim?.wall;
   if(wall){wall.bvh=SphereSites.packBVH(wall.triangles);delete wall.triangles;}
   const buffers=[mesh.vertices.buffer,mesh.bvh.nodes.buffer,mesh.bvh.packedTriangles.buffer,mesh.ground.floor.nodes.buffer,mesh.ground.floor.packedTriangles.buffer];
+  if(mesh.ground.soilOffsets)buffers.push(mesh.ground.soilOffsets.buffer);
   if(wall)buffers.push(wall.vertices.buffer,wall.bvh.nodes.buffer,wall.bvh.packedTriangles.buffer);
   postMessage({generation,key:job.key,cellId:job.cellId,basePriority:job.basePriority,mesh,buildMs:performance.now()-start},[...new Set(buffers)]);
  }catch(error){if(data.generation===generation)postMessage({generation,error:String(error)});}
