@@ -114,16 +114,25 @@ function emit(mesh,f,s,stand,bounds,walking,height,props){
   }
   // Interlocked prop-root vaults. The passage runs under the bridge along the perpendicular.
   let dripRoot;
-  for(const [i,v] of [-5.8,-.9,4.9].entries()){
+  for(const [i,v] of g.vaults.entries()){
     const d=g.span,bend=.9*Math.sin(i*2+.6),h=4.5+.64*Math.cos(i*2);
     const centers=[[0,4.8,-.3],[d*.19,1.4,v+.8],[d*.30,2.15,v-.65],[d*.40,h,v],[d*.56,h+.42,v+bend],[d*.69,3.1,v-.3],[d*.77,1.25,v+.8],[d,6,0]]
       .map(([u,y,z])=>point(u,y,z));
-    if(i===2)dripRoot=centers[4];
+    if(i===g.vaults.length-1)dripRoot=centers[4];
     log(centers,[1.06,1.18,.95,.85,.76,1.05,1.37,1.26],bark,walking?9:5);
     for(const k of [1,6]){
       const p=centers[k],toe=[p[0]+g.axis[0]*.65,0,p[2]+g.axis[1]*.65];toe[1]=soil(toe[0],toe[2])-.5;
       log([p,toe],[1.15,1.58],bark,7);
     }
+  }
+  // Lateral knees carry the long sweep of the returning bough and ground its mass.
+  const descent=g.paths[3].nodes;
+  for(const fraction of [.33,.67]){
+    const i=Math.round((descent.length-1)*fraction),joint=descent[i],next=descent[i+1];
+    const dx=next[0]-joint[0],dz=next[2]-joint[2],l=Math.hypot(dx,dz),nx=-dz/l,nz=dx/l;
+    const base=[joint[0]+nx*3.1,0,joint[2]+nz*3.1];base[1]=soil(base[0],base[2])-.35;
+    log([base,[base[0]+nx*.8,base[1]+2.7,base[2]+nz*.8],
+      [joint[0]+nx*2,joint[1]-2.2,joint[2]+nz*2],[joint[0],joint[1]-1.05,joint[2]]],[1.19,.85,.61,.44],bark,6);
   }
   if(owner(...mid))props.push(g.id);
   root.SphereCanopyDress.emit({mesh,stand,walking,g,owner,soil,point,vertex,log,dripRoot});

@@ -87,6 +87,28 @@ const r={samples:[]},write=()=>fs.writeFileSync(path.join(dir,'occurrences.json'
   await row(/Reference Grove/).getByRole('button',{name:'Install',exact:true}).click();
   await p.waitForFunction(()=>!!SphereBiomeLibrary.entry('super-jungle-reference'));await markVisit('Reference Grove buttress',second);
   assert.deepEqual(before.old,await p.evaluate(()=>SphereBiomeLibrary.marks().filter(x=>['Plain wall beyond Bay +1','Bay 0 Jungle buttress'].includes(x.name))));
+  // Record two supports at one horizontal address, then use the ordinary Atlas buttons.
+  await markVisit('Bay 0 Jungle buttress',primary);
+  const stack=await p.evaluate(()=>{
+   const api=document.querySelector('#stageFrame iframe').contentWindow.SphereBiome,s=api.nativeView();
+   const st=SphereGround.forestStand(s),g=st.network,f=SphereGround.frame(s),map=SphereCanopyGeometry.projection(f,s,st);
+   const h=1000*SphereGround.height(s,f,...map.plane(...g.bank));
+   return [h+1.72,h+g.forkH+1.78].map((altitudeM,i)=>({eastM:g.bank[0],northM:g.bank[1],altitudeM,yaw:.33+i*.81,pitch:.08-i*.91,mode:'walk'}));
+  });
+  const stackNames=['Drip Pool Bank','Over the Drip Pool'],written=[];
+  for(let i=0;i<2;i++){
+   await p.evaluate(async pose=>{SphereStageFrame.close();await SphereStageFrame.open('super-jungle',{entry:{geographic:true,pose,horizontalFov:75}});},stack[i]);
+   await ready(primary);await saveAtlasMark(p,stackNames[i]);written.push((await get()).pose);
+  }
+  r.stacked=[];
+  for(const i of [0,1]){
+   await markVisit(stackNames[i],primary);await p.waitForFunction(h=>Math.abs(groveState().pose.altitudeM-h)<.22,written[i].altitudeM);
+   const pose=(await get()).pose,old=written[i],error=Math.hypot(pose.eastM-old.eastM,pose.northM-old.northM,pose.altitudeM-old.altitudeM);
+   assert(error<=.25);assert(Math.abs(pose.yaw-old.yaw)<.003&&Math.abs(pose.pitch-old.pitch)<.003);
+   r.stacked.push({name:stackNames[i],before:old,after:pose,error});write();
+  }
+  assert(r.stacked[1].after.altitudeM-r.stacked[0].after.altitudeM>10);
+
   assert.deepEqual(errors,[]);r.passed=true;write();console.log('PASS two geographically distinct Jungle occurrences and the Atlas journey to Violet');
  }catch(e){r.failure=e.message;write();throw e;}finally{await b.close();await h.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

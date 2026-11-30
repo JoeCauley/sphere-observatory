@@ -1222,6 +1222,7 @@
 
   function stationCamera(opened,scene,core){
     const api=opened.frame.contentWindow.SphereBiome,rect=opened.frame.getBoundingClientRect();
+    if(api.nativeView)return api.nativeView();
     const p=geography.mainPose(core,library().entry(opened.id),api.pose(),SphereAtlas,SphereWorld);
     return {...p,fov:opened.frame.surfaceEntry?.horizontalFov??2*Math.atan(rect.width/rect.height/(api.flightFocal?.()??airOf(scene).focal))*180/Math.PI};
   }
@@ -1251,8 +1252,9 @@
     say('Descending toward ' + scene.name);
     const top = altitudeOf(pose), floor = floorKm(pose), sinkMs = paceMs(top, floor);
     if (from) lastFlight.arriveKm = Math.round(floor);
-    const sinking = scene.transport?Promise.resolve():sinkMain(pose, top, floor, sinkMs, easeIn);
-    if (!scene.transport && sinkMs > 500) sound('descend', sinkMs / 1000);
+    const matched=scene.transport||library().entry(opened.id)?.occurrence?.biome===1;
+    const sinking = matched?Promise.resolve():sinkMain(pose, top, floor, sinkMs, easeIn);
+    if (!matched && sinkMs > 500) sound('descend', sinkMs / 1000);
     let waiting,loaded=false;
     sinking.then(()=>{if(!loaded && current===opened)waiting=window.SphereTransitStatus.begin(scene.name,'Preparing the destination landscape.');}).catch(()=>{});
     let ready;
@@ -1263,7 +1265,7 @@
     }
     await Promise.race([sinking, sleep(Math.max(0, sinkMs - 1300))]);
     if (current !== opened) return;
-    if(scene.transport){
+    if(matched){
       const receiver=stationCamera(opened,scene,pose);
       sound('descend',paceMs(top,altitudeOf(receiver))/1000);
       await glideStationCamera(pose,receiver,()=>current===opened);
@@ -1275,7 +1277,7 @@
     await sinking;
     if (current !== opened) return;
     // The surveyed approach has already flown Main to the receiving camera.
-    if (from && !scene.transport) {
+    if (from && !matched) {
       const controller = new AbortController();
       const aligned = await waitForStage(opened, 'travel', 4000,
         () => library().travelTo(opened.id, { signal: controller.signal }).then(() => 'ready'));
@@ -1293,7 +1295,7 @@
       : glide ? glideIn(opened.frame, glide) : Promise.resolve({ status: 'arrived', phase: 'arrival' });
     const reveal=(blind?sleep(500).then(()=>cloud().to(0,1200,-1)):Promise.resolve()).then(()=>{if(current===opened)cover(true);});
     const [result] = await Promise.all([landing, reveal]);
-    if(scene.transport && current===opened)setFlightView({...window.SphereApp.getState(),fov:pose.fov});
+    if(matched && current===opened)setFlightView({...window.SphereApp.getState(),fov:pose.fov});
     if (current === opened) try { window.SphereSession?.flush(); } catch {}
     return finishArrival(opened, scene, route, from, result, overview);
   }
@@ -1362,7 +1364,7 @@
       // Main is already moving when it comes into view. After a contract biome it starts
       // at the height the scene reached and keeps rising; otherwise the crossing has begun.
       flight.rehearsal = await rehearsal;
-      const released=scene.transport || here.packId==='infinite-new-york'?stationCamera(here,scene,window.SphereApp.getState()):null;
+      const released=scene.transport || here.packId==='infinite-new-york' || library().entry(here.id)?.occurrence?.biome===1?stationCamera(here,scene,window.SphereApp.getState()):null;
       const topA = altitudeOf(A), floorA = released?altitudeOf(released):low ? floorKm(A) : topA;
       flight.departKm = Math.round(floorA);
       setFlightView(released??withHeight(A, floorA));
@@ -1446,7 +1448,7 @@
       if (result !== 'revealed') { if (clouded) { await clouded; cloud().to(0, 400, 1); } await rehearsal; setFlightView(A); controls(false); cover(true); say('You have the controls. Still in ' + scene.name + '.'); return true; }
       leaving.shell.style.pointerEvents = 'none';
       await rehearsal;
-      const released=scene.transport || leaving.packId==='infinite-new-york'?stationCamera(leaving,scene,window.SphereApp.getState()):null;
+      const released=scene.transport || leaving.packId==='infinite-new-york' || library().entry(leaving.id)?.occurrence?.biome===1?stationCamera(leaving,scene,window.SphereApp.getState()):null;
       const top = altitudeOf(A), floor = released?altitudeOf(released):floorKm(A);
       setFlightView(released??withHeight(A, floor));
       const rising = released?glideStationCamera(released,A):floor < top ? sinkMain(A, floor, top, paceMs(top, floor), easeOut) : Promise.resolve();

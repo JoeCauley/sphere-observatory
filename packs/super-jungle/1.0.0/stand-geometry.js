@@ -72,16 +72,34 @@ function emit(mesh,frame,state,stand,bounds,walking,height,props){
     }
     props.push(fall.id);
   }
-  function crown(at,x,h,z,r,phase,tint){
-    const ring=[],top=at(x+.15*r,h+.42*r,z),lower=at(x,h-.25*r,z);
-    for(let k=0;k<8;k++){const a=phase+k*tau/8,reach=r*(k%2?.80:1);ring.push(at(x+Math.cos(a)*reach,h+.1*r*Math.sin(k*1.8+phase),z+Math.sin(a)*reach));}
-    for(let k=0;k<8;k++){const n=(k+1)%8;mesh.tri(top,ring[n],ring[k],tint,-17);mesh.tri(lower,ring[k],ring[n],tint.map(v=>v*.68),-17);}
+  function crown(at,x,h,z,r,phase,tint,detailed){
+    const edge=[],shoulder=[],n=detailed?14:8,centre=at(x,h,z),tip=at(x+.13*r,h+.42*r,z),lower=at(x-.08*r,h-.25*r,z);
+    for(let k=0;k<n;k++){
+      const a=phase+k*tau/n,reach=r*(.83+.11*Math.cos(3*a+phase)+.08*Math.cos(5*a-.8));
+      const y=.08*Math.sin(a*3+.6)+.065*Math.cos(a*5+phase);
+      edge.push(at(x+Math.cos(a)*reach,h+(y-.07)*r,z+Math.sin(a)*reach));
+      shoulder.push(at(x+.61*Math.cos(a)*reach,h+(.24+.08*Math.sin(3*a+phase))*r,z+.64*Math.sin(a)*reach));
+    }
+    function panel(a,b,c,color){
+      const start=mesh.data.length;mesh.tri(a,b,c,color,-17);
+      if(mesh.data.length!==start+33)return;
+      for(const [k,p] of [a,b,c].entries()){
+        const d=M.sub(p,centre);d[1]*=3.5;const normal=M.norm(d);
+        for(let j=0;j<3;j++)mesh.data[start+11*k+3+j]=normal[j];
+      }
+    }
+    for(let k=0;k<n;k++){
+      const j=(k+1)%n,c=tint.map(v=>v*(.90+.11*Math.sin(k*2.4+phase)));
+      if(detailed){panel(tip,shoulder[j],shoulder[k],c);panel(shoulder[k],shoulder[j],edge[j],c);panel(shoulder[k],edge[j],edge[k],c);}
+      else panel(tip,edge[j],edge[k],c);
+      panel(lower,edge[k],edge[j],c.map(v=>v*.73));
+    }
   }
   function tree(t,native=false){
     if(!owns(local(t.q)))return;
-    if(native){props.push(t.id);return;} // The addressed fork and its open rosettes own both distance bands.
+    if(native&&t.id!==stand.buttress.id){props.push(t.id);return;} // The addressed fork and its open rosettes own both distance bands.
     const at=geometry(t.q),r=t.radiusM,h=t.heightM,phase=t.phase;
-    {
+    if(!native){
       tube(at(0,-.12,0),at(.42,h*.77,.8),h*.031,h*.011,bark,walking?6:4);
       if(walking)for(let k=0;k<3;k++){const a=phase+k*tau/3;
         mesh.tri(at(0,h*.19,0),at(Math.cos(a)*r*.32,-.06,Math.sin(a)*r*.32),at(Math.cos(a+.7)*r*.10,0,Math.sin(a+.7)*r*.10),bark,-16);}
@@ -90,8 +108,9 @@ function emit(mesh,frame,state,stand,bounds,walking,height,props){
       const a=phase+k*2.4,spread=k===2?.16:.60+.14*k;
       const x=Math.cos(a)*r*spread,z=Math.sin(a)*r*spread,y=h*(.6+.15*k);
       if(walking)tube(at(.2,y-h*.15,.4),at(x,y,z),.53,.21,bark,4);
-      const green=t.tint??.44;
-      crown(at,x,y,z,r*(.68+.08*k),a,[.056+.026*green+.009*k,.155+.067*green+.022*k,.063+.025*green]);
+      const green=t.tint??.44,bank=stand.network?.bank;
+      const detailed=walking&&bank&&Math.hypot(t.local.eastM-bank[0],t.local.northM-bank[1])<160;
+      crown(at,x,y,z,r*(.68+.08*k),a,[.056+.026*green+.009*k,.155+.067*green+.022*k,.063+.025*green],detailed);
     }
     props.push(t.id);
   }

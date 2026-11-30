@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {findOpening,insideWarren} from '../packs/super-jungle/1.0.0/canopy-flight.mjs';
 import {surveyJungle,surveyJungleGrove} from '../packs/super-jungle/1.0.0/survey.mjs';
 import {surveyForestWalk} from '../packs/super-jungle/1.0.0/forest-walk.mjs';
 import {districtFor} from '../packs/border-transport/0.10.0/survey.mjs';
@@ -11,9 +12,10 @@ const state={...M.defaultState(),seed:713,collection:true,radius:149597870.7,axi
 const district=districtFor('sphere-ed6a59ab491a9a08','r10c0','r10c1',state.radius*1000);
 G.setApronSurvey({district,parameters:{seed:713,radius:state.radius}},rules);
 const cases=[surveyJungle(state,district,'r10c0'),surveyJungleGrove(state)];
+const habits=[];
 for(const result of cases){
  const o=result.occurrence,stand=surveyForestWalk(state,o,globalThis,district),g=stand.network;
- assert(g);const s={...state,siteId:'biome-1',terrainRevision:2,siteRevision:2,siteAnchor:result.direction,terrainAnchor:result.direction,
+ assert(g);habits.push([g.habit,g.vaults.length,g.paths[2].nodes.length]);const s={...state,siteId:'biome-1',terrainRevision:2,siteRevision:2,siteAnchor:result.direction,terrainAnchor:result.direction,
   geometryDetail:true,jungleStand:stand,walkMode:true,position:M.mul(stand.fallen.direction,state.radius-.003)};
  const frame=G.frame(s),map=SphereCanopyGeometry.projection(frame,s,stand),datum=G.height(s,frame,...map.plane(...g.datum));
  const at=(x,z)=>{const [a,b]=map.plane(x,z);return [a,G.height(s,frame,a,b),b];};
@@ -33,11 +35,33 @@ for(const result of cases){
  const first=g.paths[0].nodes[0],p=at(first[0],first[2]);p[1]+=S.EYE+.00002;s.position=frame.world(p);
  G.neighbourhood(s);s.walkPosition=p;let count=0,maxErr=0;
  const route=g.paths.flatMap(r=>r.nodes.map(n=>({node:n,name:r.name})));
- for(const dir of [1,-1])for(const {node:[x,y,z],name} of dir===1?route:[...route].reverse()){
+ for(const dir of [1,-1]){
+  for(const {node:[x,y,z],name} of dir===1?route:[...route].reverse()){
    const v=go(x,z,name+' '+dir+' '+count++),target=y+(1-Math.min(1,y/3))*(at(x,z)[1]-datum)*1000;
    maxErr=Math.max(maxErr,Math.abs(v.foot-target));assert(Math.abs(v.foot-target)<.78,name+' wrong floor '+JSON.stringify({v,target,x,z}));
+  }
+  if(dir===1){
+   const toe=g.paths[3].nodes.at(-1),f=stand.fallen,tip=[f.local.eastM+f.lengthM*Math.cos(f.angle),f.local.northM+f.lengthM*Math.sin(f.angle)];
+   assert(Math.hypot(toe[0]-tip[0],toe[2]-tip[1])<=10,'The returning limb must reach the far end of the fallen giant');
+   for(const [x,z] of [...g.groundReturn,g.bank,g.exit,g.bank,...g.groundReturn.slice().reverse()])go(x,z,'closed ground return');
+  }
  }
  for(const [x,z] of [g.entrance,g.bank,g.exit])go(x,z,'warren floor');
+ // The scripted departure uses these same waist/head rays and the ordinary walker.
+ const local=p=>{const [x,z]=map.plane(p.eastM,p.northM);return frame.world([x,p.altitudeM*.001,z]);};
+ const feetAt=(x,z)=>at(x,z)[1]*1000,up=frame.basis[1];
+ const headroom=p=>[[0,0],[.62,0],[-.62,0],[0,.62],[0,-.62]].every(([x,z])=>{
+   const eye=M.add(local(p),M.add(M.mul(frame.basis[0],x*.001),M.mul(frame.basis[2],z*.001)));
+   return !Number.isFinite(SphereLanding.probe(s,eye,up,.070).distance);
+ });
+ const shoulder=(a,b)=>{const origin=local(a),delta=M.sub(local(b),origin),length=M.length(delta);
+   return [-1.10,0,.23].every(h=>!Number.isFinite(SphereLanding.probe(s,M.add(origin,M.mul(up,h*.001)),M.mul(delta,1/length),length+.00018).distance));};
+ go(...g.bank,'walk underneath the roof');
+ const below={eastM:g.bank[0],northM:g.bank[1],altitudeM:feetAt(...g.bank)+1.7,mode:'walk'};
+ assert(!headroom(below),'The starting bank should be covered');
+ const gap=findOpening(below,g.perp,feetAt,p=>!insideWarren(g,p)&&headroom(p),shoulder);assert(gap&&!insideWarren(g,gap)&&headroom(gap),'A real opening must lead into a clear air column');
+ go(gap.eastM,gap.northM,'departing through the warren');go(...g.bank,'returning below the roof');
+ console.log('Clear lift column',g.habit,gap.eastM,gap.northM,Math.hypot(gap.eastM-below.eastM,gap.northM-below.northM));
  assert.deepEqual(surveyForestWalk({...state,time:9},o,globalThis,district).network,g);
  // Rebase the chart so a fine-cell boundary falls through this bough. Cast down onto
  // each tread edge, then down from below it to resolve the bank under the same address.
@@ -69,3 +93,4 @@ for(const result of cases){
  const supports=g.paths.map(route=>({id:route.name,grade:route.grade,length:route.length}));
  console.log('PASS',g.id,{count,maxErr,supports,bytes:G.info.bytes});G.dispose();assert.equal(G.info.bytes,0);
 }
+assert.notDeepEqual(habits[0],habits[1],'Local fork direction must change the architecture');

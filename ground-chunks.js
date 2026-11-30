@@ -140,7 +140,7 @@ function build(s,cx,cz,cells=FINE,centre=[cx,cz],identity=null){const f=frame(s)
  const triangle=(a,b,c)=>{const q=M.norm(f.world(M.mul(M.add(M.add(a,b),c),1/3)));if(root.SphereWatershed?.sample(q,s))return;const id=G?.query(q,{state:s,representation:'walking'}).biome??W.sample(q,s).biome;let material=id,tint=[1,1,1];
   if(id===1&&groveChart){
    const [x,z]=groveChart.inverse((a[0]+b[0]+c[0])/3,(a[2]+b[2]+c[2])/3),distance=root.SphereJungleSoil.corridor(grove,x,z);
-   if(distance<155&&(!survey||plantingOffset(survey,q,s)>2)){
+   if(distance<195&&(!survey||plantingOffset(survey,q,s)>2)){
     const [u,v]=root.SphereJungleSoil.poolCoordinates(grove.network,x,z),wet=Math.exp(-(u*u+v*v)/95);
     material=-19;tint=[.132-.062*wet,.093-.022*wet,.053-.012*wet];
    }
@@ -167,7 +167,12 @@ function build(s,cx,cz,cells=FINE,centre=[cx,cz],identity=null){const f=frame(s)
  const floorTriangles=mesh.triangles.slice();if(clip){mesh.ground.rim=clip.finish();mesh.ground.solid=p=>clip.margin(p)>=0;}
  // Shared geographic normals; neither the LOD nor the owning chunk changes
  // lighting at a join. Geometry and collision still use the same triangles.
- for(let i=0;i<mesh.data.length;i+=11){const x=mesh.data[i],z=mesh.data[i+2],e=.001,n=M.norm([-(sample(x+e,z)[1]-sample(x-e,z)[1])/(2*e),1,-(sample(x,z+e)[1]-sample(x,z-e)[1])/(2*e)]);for(let k=0;k<3;k++)mesh.data[i+3+k]=n[k];}
+ for(let i=0;i<mesh.data.length;i+=11){const x=mesh.data[i],z=mesh.data[i+2],e=.001,n=M.norm([-(sample(x+e,z)[1]-sample(x-e,z)[1])/(2*e),1,-(sample(x,z+e)[1]-sample(x,z-e)[1])/(2*e)]);for(let k=0;k<3;k++)mesh.data[i+3+k]=n[k];
+  if(mesh.data[i+9]===-19){
+    const [east,north]=groveChart.inverse(x,z),distance=root.SphereJungleSoil.corridor(grove,east,north);
+    const blend=Math.min(1,Math.max(0,(distance-88)/86));mesh.data[i+8]=blend*blend*(3-2*blend);
+  }
+ }
  // Sparse props belong to fixed 128 m cells. A footprint crossing void is
  // rejected before it is emitted. No landing-centred clearing or random stream.
  const props=[];

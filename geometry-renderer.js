@@ -118,6 +118,7 @@ vec3 jungleFinish(vec3 albedo,vec3 delta,float material,float footprint){
 // owner through the material blend; stippled holes expose a different depth
 // and break both collision agreement and the weather's receiving surface.
 void main(){float distanceKm=length(vRelative);if(uDetailFeature>0.){float coverage=smoothstep(.45,1.2,uDetailFeature*uPixelFocal/max(.00001,distanceKm));if(fract(dot(gl_FragCoord.xy,vec2(.754877666,.569840296)))>coverage)discard;}gl_FragDepth=clamp(log2(1.+distanceKm)/log2(1.+4.*uRadius),0.,1.);if(uMode==2){fragColor=vec4(0.,.75,0.,1.);return;}if(uMode==4||uMode==5){fragColor=vec4(0,0,0,1);return;}vec3 n=normalize(vNormal);if(dot(n,vRelative)>0.)n=-n;vec3 q=normalize(camera()+vRelative/uRadius),delta=vRelative-uN*(uH*uRadius),col=vAlbedo;
+ if(vMaterial==-19.)col.b=.053-.012*clamp((.132-col.r)/.062,0.,1.);
  if(vMaterial>=20.){int id=int(vMaterial)-20;if(uTextureDetail==1&&uHeroReady[id]>.001){vec3 tri=pow(abs(vLocalNormal),vec3(8.));tri/=max(.00001,tri.x+tri.y+tri.z);col=mix(col,sampleSurface(uHeroTex,float(id),vLocal/2.5,tri,dFdx(vLocal)/2.5,dFdy(vLocal)/2.5,false),uHeroReady[id]);}}
  else if(vMaterial== -4.){float fw=max(length(dFdx(vLocal)),length(dFdy(vLocal)));vec3 weights=pow(abs(vLocalNormal),vec3(8.));weights/=max(.00001,weights.x+weights.y+weights.z);float seams=weights.x*panelLine(vLocal.yz/.12,fw/.12)+weights.y*panelLine(vLocal.xz/.12,fw/.12)+weights.z*panelLine(vLocal.xy/.12,fw/.12);col*=.72+.48*noise(vLocal*2.);col*=1.-seams*.55;float fine=weights.x*panelLine(vLocal.yz/.008,fw/.008)+weights.y*panelLine(vLocal.xz/.008,fw/.008)+weights.z*panelLine(vLocal.xy/.008,fw/.008);col*=1.-fine*.2;}
  else if(vMaterial>=13.&&vMaterial<=14.&&uMaterialPlate>=0){vec2 uv=uShadeUVAnchor[uMaterialPlate]+vec2(dot(vRelative,uShadeUVRight[uMaterialPlate]),dot(vRelative,uShadeUVUp[uMaterialPlate]))/1.2;int layer=int(vMaterial)-10;
@@ -128,6 +129,7 @@ void main(){float distanceKm=length(vRelative);if(uDetailFeature>0.){float cover
  // Evaluate the geographic material once for all transition owners. Repeating
  // this large graph in three branches needlessly multiplies cold compilation.
  float geographicBlend=uConnectedGround==1&&vMaterial>=0.&&vMaterial<10.?1.:0.;
+ if(vMaterial==-19.)geographicBlend=vAlbedo.b;
  if(uGroundPatchRadius>0.&&vMaterial>=0.&&vMaterial<20.)geographicBlend=smoothstep(uGroundPatchRadius*.733333333,uGroundPatchRadius,max(abs(vLocal.x),abs(vLocal.z)));
  if(vMaterial== -5.){float broad=noise(vLocal*.018)*.7+noise(vLocal*.061)*.3,groves=noise(vLocal*.9)*.6+noise(vLocal*2.7)*.4;col*=mix(.60,1.75,smoothstep(.30,.76,broad))*(.75+.5*groves);geographicBlend=smoothstep(250.,319.5,max(abs(vLocal.x),abs(vLocal.z)));if(geographicBlend<=.001)geographicBlend=0.;}
  if(geographicBlend>0.){float footprint=max(length(dFdx(delta)),length(dFdy(delta)));vec3 ground=surfaceMaterial(q,delta,footprint,distanceKm);col=mix(col,installedBiomeMaterial(ground,q,delta,footprint/uRadius,distanceKm),geographicBlend);}
@@ -170,7 +172,7 @@ void main(){float distanceKm=length(vRelative);if(uDetailFeature>0.){float cover
   n=normalize(n+.13*fade*(fibre-.48)*normalize(cross(n,abs(n.y)>.88?vec3(1,0,0):vec3(0,1,0))));
  }else if(vMaterial==-19.){
   vec3 m=vLocal*1000.;float coarse=tnoise(m*2.1),fine=tnoise(m*22.);
-  col=jungleFinish(col,delta,-19.,footprint)*(.74+.36*coarse+.12*fine);
+  col=mix(jungleFinish(col,delta,-19.,footprint)*(.74+.36*coarse+.12*fine),col,vAlbedo.b);
   n=normalize(n+.12*(fine-.5)*normalize(cross(n,vec3(.23,.42,.76))));
  }else if(vMaterial==-21.){
   float t=vAlbedo.r,v=(vAlbedo.g-.5)*2.,age=vAlbedo.b;
@@ -207,7 +209,7 @@ void main(){float distanceKm=length(vRelative);if(uDetailFeature>0.){float cover
  // Direct light transmits through a crown and reflects from foliage onto its trunk.
  // Weight both by daylight so the same tree still darkens under a passing Shade.
  if(vMaterial==-21.)radiance+=col*vec3(.14,.34,.12)*uSiteLight*(.38+.62*(1.-cosine));
- if(vMaterial==-20.||vMaterial==-18.||vMaterial==-19.)radiance+=col*uSiteLight*.045;
+ if(vMaterial==-20.||vMaterial==-18.||vMaterial==-19.)radiance+=col*uSiteLight*.045*(vMaterial==-19.?1.-vAlbedo.b:1.);
  if(vMaterial==-22.){
   vec3 reflected=reflect(-view,n);
   float skylight=.22+.78*pow(.5+.5*dot(reflected,normalize(vec3(.45,.82,.35))),5.);

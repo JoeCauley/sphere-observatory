@@ -7,6 +7,7 @@ import {constrainExterior,recoverWallPose,walker as pedestrian} from '../border-
 import {surveyForestWalk} from '../super-jungle/1.0.0/forest-walk.mjs';
 import {surveyJungle} from '../super-jungle/1.0.0/survey.mjs';
 
+import {findOpening,insideWarren} from '../super-jungle/1.0.0/canopy-flight.mjs';
 import {surveyViolet} from '../violet-labyrinth/1.0.0/survey.mjs';
 
 const id=document.body.dataset.habitat,version='1.0.0',canvas=document.getElementById('landscape'),label=document.getElementById('pilotStatus');
@@ -14,6 +15,8 @@ const context=canvas.getContext('2d',{alpha:false}),keys=new Set(),entry=frameEl
 const events=new AbortController(),signal=events.signal;
 let key='sphere-biome:'+id+':'+version;
 let host,release,storage,item,district,station,forest,pose,manual,walker,frames=0,raf=0,previous=0,drag=null,dead=false,preparing=false;
+let safeLift=null;
+const forwardKey=new Set(['KeyW']),emptyKeys=new Set();
 let script=null,held=params.get('arrival')==='air'&&params.get('hold')==='1',arrive,first,fail,dirty=true,lastPaint='';
 const ready=new Promise((r,j)=>{first=r;fail=j;}),arrived=new Promise(r=>{arrive=r;});
 function borderPoint(p){
@@ -60,13 +63,91 @@ function finish(result){
 }
 function save(){
   if(!manual||!storage||entry?.active===false)return false;
-  try{storage.setItem(key,JSON.stringify({schema:1,occurrence:item.occurrence.id,pose:manual}));return true;}catch{return false;}
+  try{storage.setItem(key,JSON.stringify({schema:1,occurrence:item.occurrence.id,pose:manual,...(safeLift?{canopyLift:safeLift}:{})}));return true;}catch{return false;}
 }
+function jungleOpening(start){
+  const g=forest?.network;if(!g||start.mode!=='walk')return {...start};
+  const s=walker??stateAt(start),M=host.SphereMath,landing=host.SphereLanding;
+  const mesh=host.SphereSites.site(s),up=mesh.basis[1];
+  const inRoom=start.altitudeM-floor(stateAt(start))<g.forkH-2&&insideWarren(g,start);
+  function headroom(p){
+    if(inRoom&&insideWarren(g,p))return false;
+    const c=stateAt(p).position;
+    return [[0,0],[.62,0],[-.62,0],[0,.62],[0,-.62]].every(([x,z])=>{
+      const from=M.add(c,M.add(M.mul(mesh.basis[0],x*.001),M.mul(mesh.basis[2],z*.001)));
+      return !Number.isFinite(landing.probe(s,from,up,.070).distance);
+    });
+  }
+  if(headroom(start))return {...start};
+  const clear=(a,b)=>{
+    const first=stateAt(a).position,delta=M.sub(stateAt(b).position,first),length=M.length(delta);
+    if(!length)return true;
+    return [-1.10,0,.23].every(h=>!Number.isFinite(landing.probe(s,M.add(first,M.mul(up,h*.001)),M.mul(delta,1/length),length+.00018).distance));
+  };
+  const ground=(eastM,northM)=>floor(stateAt({...start,eastM,northM}));
+  return findOpening(start,g.perp,ground,headroom,clear);
+}
+function skyLeg(start,end,arrival,resolve,returnPose){
+  if(walker)host.SphereLanding.release(walker);walker=null;
+  script={arrival,resolve,returnPose,phase:'air',start:{...start},end:{...end},elapsed:0,duration:forest?.network?12:4};
+  pose={...start,mode:'flight'};
+}
+function groundLeg(target,next,arrival,resolve){
+  script={phase:'walk',goal:{...target},next,arrival,resolve,elapsed:0,stuck:0};
+}
+function advanceGroveFlight(dt){
+  const a=script;
+  if(a.phase==='walk'){
+    const dx=a.goal.eastM-pose.eastM,dz=a.goal.northM-pose.northM,range=Math.hypot(dx,dz);
+    if(range<.14){
+      if(a.arrival){a.phase='settle';a.elapsed=0;a.start={...pose};return;}
+      skyLeg(pose,{...pose,altitudeM:a.next,pitch:-1.49,mode:'flight'},false,a.resolve);return;
+    }
+    const desired=Math.atan2(dx,-dz),angle=Math.atan2(Math.sin(desired-pose.yaw),Math.cos(desired-pose.yaw));
+    const yaw=pose.yaw+Math.sign(angle)*Math.min(Math.abs(angle),dt*1.15);
+    const pitch=pose.pitch+(0.045-pose.pitch)*Math.min(1,dt*2.7),facing=stateAt({...pose,yaw,pitch});
+    walker.forward=facing.forward;walker.up=facing.up;walker.time=facing.time;
+    const walk=Math.abs(angle)<.24,step=Math.min(dt,.085/(2.8*host.SphereStageFrame.surfacePace),range/(2.8*host.SphereStageFrame.surfacePace));
+    host.SphereLanding.step(walker,walk?forwardKey:emptyKeys,step);
+    const p={...readCamera(host,item,walker,'walk'),yaw,pitch};
+    a.stuck=walk&&Math.hypot(p.eastM-pose.eastM,p.northM-pose.northM)<.0002?a.stuck+dt:0;
+    pose=p;if(a.stuck>2.1)finish(a.arrival?'taken-over':'blocked');return;
+  }
+  a.elapsed+=dt;
+  if(a.phase==='settle'){
+    const t=Math.min(1,a.elapsed/1.1),k=t*t*(3-2*t),dyaw=Math.atan2(Math.sin(a.goal.yaw-a.start.yaw),Math.cos(a.goal.yaw-a.start.yaw));
+    pose={...pose,yaw:a.start.yaw+k*dyaw,pitch:a.start.pitch+(a.goal.pitch-a.start.pitch)*k};
+    if(t===1){manual={...pose};save();finish('arrived');}return;
+  }
+  const t=Math.min(1,a.elapsed/a.duration),e=t*t*(3-2*t);
+  pose={...a.start,mode:'flight'};
+  for(const k of ['altitudeM','yaw','pitch','eastM','northM'])pose[k]=a.start[k]+(a.end[k]-a.start[k])*e;
+  if(forest?.network){
+    // Accelerate with clearance. At the canopy the vertical speed stays at walking scale.
+    const low=Math.min(a.end.altitudeM,a.start.altitudeM),high=Math.max(a.end.altitudeM,a.start.altitudeM),ratio=(high-low+8)/8;
+    const fraction=a.arrival?1-e:e;
+    pose.altitudeM=low+8*Math.expm1(Math.log(ratio)*fraction);
+    const tilt=Math.max(0,Math.min(1,Math.log1p(Math.max(0,pose.altitudeM-low)/30)/Math.log(18)));
+    const lookLow=a.arrival?a.end.pitch:a.start.pitch;
+    pose.pitch=lookLow+(-1.49-lookLow)*tilt*tilt*(3-2*tilt);
+  }
+  if(t<1)return;
+  if(a.arrival&&a.returnPose){
+    pose=enterWalk({...a.end,mode:'walk'});groundLeg(a.returnPose,null,true);return;
+  }
+  finish(a.arrival?'arrived':'revealed');
+}
+
 function ascend({toAltitudeM}={}){
   if(!Number.isFinite(toAltitudeM))return Promise.reject(Error('Invalid handoff altitude'));
   if(Math.abs(pose.altitudeM-toAltitudeM)<.02&&pose.pitch<=-1.4)return Promise.resolve('revealed');
-  if(script)finish('taken-over');walker=null;
-  return new Promise(resolve=>{script={start:{...pose},end:{...pose,altitudeM:toAltitudeM,pitch:-1.49,mode:'flight'},elapsed:0,duration:4,resolve};pose={...pose,mode:'flight'};});
+  if(script)finish('taken-over');
+  const opening=jungleOpening(pose);if(!opening)return Promise.resolve('blocked');
+  if(forest?.network&&pose.mode==='walk'){safeLift={from:{...pose},opening:{...opening}};manual={...pose};save();}
+  return new Promise(resolve=>{
+    if(Math.hypot(opening.eastM-pose.eastM,opening.northM-pose.northM)>.14){groundLeg(opening,toAltitudeM,false,resolve);return;}
+    skyLeg(pose,{...pose,altitudeM:toAltitudeM,pitch:-1.49,mode:'flight'},false,resolve);
+  });
 }
 function move(dt){
   let yaw=pose.yaw+((+keys.has('ArrowRight'))-(+keys.has('ArrowLeft')))*dt*.85;
@@ -119,10 +200,7 @@ function tick(time){
   // surface camera, including a return to an Atlas mark.
   if(host.SphereStageFrame.habitatFrameHeld?.(window)){raf=requestAnimationFrame(tick);return;}
   if(script&&!held){
-    script.elapsed+=dt;const t=Math.min(1,script.elapsed/script.duration),e=t*t*(3-2*t);
-    pose={...script.start,mode:'flight'};
-    for(const k of ['altitudeM','yaw','pitch','eastM','northM'])pose[k]=script.start[k]+(script.end[k]-script.start[k])*e;
-    if(t===1)finish(script.arrival?'arrived':'revealed');
+    advanceGroveFlight(dt);
   }else if(!script&&!held&&entry?.active!==false&&(pose.mode==='walk'||keys.size||drag))move(dt);
   const app=host.SphereApp;
   const moving=!!(script||keys.size||drag||app.playing);
@@ -168,7 +246,7 @@ function dispose(){if(dead)return;dead=true;save();cancelAnimationFrame(raf);if(
 addEventListener('pagehide',dispose,{once:true,signal});
 window.SphereBiome={id,version,contract:'sphere-biome/1',ready,arrived,begin(){held=false;return arrived;},ascend,save,dispose,nativeView,pose:()=>({...pose}),
   air:()=>({haze:[],blind:null}),inspect:()=>({frames,veil:0,held,scripted:!!script,occurrence:item?.occurrence?.id,tree:item?.occurrence?.tree?.id,fallen:forest?.fallen.id,fork:item?.occurrence?.fork?.id,
-    preparingGround:preparing && !!(host.SphereApp.renderer.geometryPreparation || host.SphereGround?.needsFrame),
+    groveFlight:script?.phase??null,liftOpening:safeLift?.opening,preparingGround:preparing && !!(host.SphereApp.renderer.geometryPreparation || host.SphereGround?.needsFrame),
     chunks:host?.SphereGround?.info?.chunks,bytes:host?.SphereGround?.info?.bytes})};
 async function start(){
   ({host,release}=await nativeHost());
@@ -187,7 +265,7 @@ async function start(){
   }
   if(item.id!==id)key=lib.sceneInfo(item.id).saveKey;
   storage=realHost?lib.saveStorage(frameElement?.dataset.worldKey):localStorage;
-  let saved;try{const data=JSON.parse(storage.getItem(key));if(data?.occurrence===item.occurrence.id)saved=data.pose;}catch{}
+  let saved;try{const data=JSON.parse(storage.getItem(key));if(data?.occurrence===item.occurrence.id){saved=data.pose;safeLift=data.canopyLift??null;}}catch{}
   const gap=item.occurrence.gap?.local??{eastM:0,northM:0},target=item.occurrence.tree?.local??gap;
   pose={...gap,yaw:Math.atan2(target.eastM-gap.eastM,gap.northM-target.northM),pitch:.04,mode:'walk',altitudeM:1.7};
   pose.altitudeM=floor(stateAt(pose))+1.7;
@@ -201,13 +279,15 @@ async function start(){
     }
   }
   manual={...pose};
+  forest=item.occurrence.tree?host.SphereGround.forestStand(stateAt(pose)):null;
   if(params.get('arrival')==='air'){
-    const end={...pose,mode:'flight',altitudeM:Math.max(floor(stateAt(pose))+5,pose.altitudeM)};
+    const foot=forest?.network&&pose.mode==='walk'?{...pose}:null;
+    const aperture=foot&&safeLift?.from&&Math.hypot(pose.eastM-safeLift.from.eastM,pose.northM-safeLift.from.northM,pose.altitudeM-safeLift.from.altitudeM)<.5?safeLift.opening:pose;
+    const end=foot?{...aperture,mode:'walk'}:{...pose,mode:'flight',altitudeM:Math.max(floor(stateAt(pose))+5,pose.altitudeM)};
     const height=Number(params.get('fromM'))||24000;
-    pose={...end,altitudeM:height,pitch:-1.49};
-    script={arrival:true,start:{...pose},end,elapsed:0,duration:4};
+    skyLeg({...end,altitudeM:height,pitch:-1.49,mode:'flight'},end,true,null,foot);
   }else arrive('arrived');
-  const s=stateAt(pose);forest=item.occurrence.tree?host.SphereGround.forestStand(s):null;preparing=true;
+  const s=stateAt(pose);preparing=true;
   try {
     if(entry?.geographic && host.SphereStageFrame.surfaceGroundHeld)
       host.SphereGround.request(s,{releaseDeparture:true});
