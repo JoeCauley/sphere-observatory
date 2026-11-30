@@ -63,6 +63,23 @@ for(const result of cases){
  go(gap.eastM,gap.northM,'departing through the warren');go(...g.bank,'returning below the roof');
  console.log('Clear lift column',g.habit,gap.eastM,gap.northM,Math.hypot(gap.eastM-below.eastM,gap.northM-below.northM));
  assert.deepEqual(surveyForestWalk({...state,time:9},o,globalThis,district).network,g);
+ // Survey actual collision on both shoulders and the centre of every metre of tread.
+ const walkTiles=G.neighbourhood(s),offsets=[-.9,0,.9];let checked=0;
+ function vertical(x,z,y,direction,limit){
+   const [east,north]=map.plane(x,z);let nearest=Infinity;
+   for(const tile of walkTiles){const hit={},d=S.rayBVH([east,y,north],[0,direction,0],tile.bvh,Math.min(limit,nearest),hit);if(hit.normal)nearest=Math.min(nearest,d);}
+   return nearest;
+ }
+ for(const r of g.paths)for(let k=1;k<r.nodes.length;k++){
+   const a=r.nodes[k-1],b=r.nodes[k],dx=b[0]-a[0],dz=b[2]-a[2],length=Math.hypot(dx,dz),steps=Math.ceil(length);
+   for(let j=0;j<steps;j++)for(const side of offsets){
+     const t=(j+.5)/steps,x=a[0]+dx*t-dz/length*side,z=a[2]+dz*t+dx/length*side,h=a[1]+(b[1]-a[1])*t;
+     const y=datum+.001*h+(1-Math.min(1,h/3))*(at(x,z)[1]-datum)+.00058,down=vertical(x,z,y,-1,.0013);
+     assert(Number.isFinite(down),r.name+' lost a tread shoulder at '+[x,z]);
+     assert(!Number.isFinite(vertical(x,z,y-down+.00032,1,.00208)),r.name+' has less than 2.4 m over the tread at '+[x,z,side]);checked++;
+   }
+ }
+ console.log('Clear tread and headroom samples',g.habit,checked);
  // Rebase the chart so a fine-cell boundary falls through this bough. Cast down onto
  // each tread edge, then down from below it to resolve the bank under the same address.
  const bank=g.bank,bankLocal=map.plane(...bank),anchor=M.norm(frame.world([bankLocal[0],0,bankLocal[1]]));

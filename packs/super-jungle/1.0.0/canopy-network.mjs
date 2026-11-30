@@ -43,8 +43,8 @@ export function growCanopy(trees,fallen){
     const bank=chart(...middle),towardBank=distance(tip,bank);
     const landing=mix(tip,bank,Math.min(.42,9/towardBank)),delta=landing.map((x,i)=>x-p[i]);
     const toe=[delta[0]*axis[0]+delta[1]*axis[1],delta[0]*perp[0]+delta[1]*perp[1]];
-    const fork=inward?[B,[d-1,-8],[d+7,-19*bow],[d+20,-24*bow],[d+33,-16],[d+35,-3],[d+22,1],[d+17,13],[d+8,12],C]
-      :[B,[d-1,-7],[d+9,-16*bow],[d+21,-12*bow],[d+25,1],[d+18,13],[d+9,12],C];
+    const fork=inward?[B,[d-3.5,-8],[d+7,-19*bow],[d+20,-24*bow],[d+33,-16],[d+35,-3],[d+22,1],[d+17,13],[d+8,12],C]
+      :[B,[d-3.35,-7],[d+9,-16*bow],[d+21,-12*bow],[d+25,1],[d+18,13],[d+9,12],C];
     const routes=[
       ['ascending root',[[d*.31,15],[-4,19],[-16*bow,15],[-21*bow,2],[-16*bow,-12],[-5,-15],[2,-7],A],0,forkH,1.70],
       ['lodged bough',[A,middle,B],forkH,forkH,1.82],
