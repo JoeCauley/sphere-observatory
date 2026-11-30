@@ -126,7 +126,7 @@ function bounds(s){const f=frame(s),p=f.local(s.position);
  // uploaded vertices, collision and geographic addresses remain exact.
  const centre=v=>{const q=v/SIZE,n=Math.round(q);return Math.abs(q-n)<HYSTERESIS?n:Math.floor(q);};
  return {x:centre(p[0]),z:centre(p[2]),f};}
-function build(s,cx,cz,cells=FINE,centre=[cx,cz],identity=null){const f=frame(s),geometry=jobGeometry(s,cx,cz,cells,centre),geography=identity?.geography||geometry.geography,meshKey=identity?.key||cacheKey(s,{geography,cells}),mesh=new S.Mesh(f.origin,f.basis,'Connected terrain Â· '+cx+','+cz),{loX,loZ,spanX,spanZ}=geometry,step=spanX/cells,stepZ=spanZ/cells;
+function build(s,cx,cz,cells=FINE,centre=[cx,cz],identity=null){const f=frame(s),geometry=jobGeometry(s,cx,cz,cells,centre),geography=identity?.geography||geometry.geography,meshKey=identity?.key||cacheKey(s,{geography,cells}),mesh=new S.Mesh(f.origin,f.basis,'Connected terrain Ã‚Â· '+cx+','+cz),{loX,loZ,spanX,spanZ}=geometry,step=spanX/cells,stepZ=spanZ/cells;
  // The authored province already supplies connected land, water and gardens.
  // Its residency cells carry support ownership, never duplicate that mesh or
  // resample every river segment to generate a second invisible height field.
@@ -138,15 +138,26 @@ function build(s,cx,cz,cells=FINE,centre=[cx,cz],identity=null){const f=frame(s)
  const survey=localSurvey(s);
  const points=new Map(),sample=(x,z)=>{x=Math.round(x*1e9)/1e9;z=Math.round(z*1e9)/1e9;const id=x+','+z;if(!points.has(id)){const h=height(s,f,x,z,survey),radial=(x*x+z*z)/(2*s.radius),r=Math.max(Math.abs(x-(centre[0]+.5)*SIZE),Math.abs(z-(centre[1]+.5)*SIZE)),fade=cells===COARSE?1-W.smooth(1.5*SIZE,1.5*SIZE+16,r):1;points.set(id,[x,radial+(h-radial)*fade,z]);}return points.get(id);};
  const triangle=(a,b,c)=>{const q=M.norm(f.world(M.mul(M.add(M.add(a,b),c),1/3)));if(root.SphereWatershed?.sample(q,s))return;const id=G?.query(q,{state:s,representation:'walking'}).biome??W.sample(q,s).biome;let material=id,tint=[1,1,1];
+  let transition=false;
   if(id===1&&groveChart){
    const [x,z]=groveChart.inverse((a[0]+b[0]+c[0])/3,(a[2]+b[2]+c[2])/3),distance=root.SphereJungleSoil.corridor(grove,x,z);
-   if(distance<195&&(!survey||plantingOffset(survey,q,s)>2)){
+   const reach=Math.max(step,stepZ)*1500,shoulder=survey?plantingOffset(survey,q,s):Infinity;
+   if(distance<205+reach&&shoulder>-(28+reach)){
     const [u,v]=root.SphereJungleSoil.poolCoordinates(grove.network,x,z),wet=Math.exp(-(u*u+v*v)/95);
-    material=-19;tint=[.132-.062*wet,.093-.022*wet,.053-.012*wet];
+    // Blue carries the mix with geographic cover. Colour is restored before shading.
+    material=-19;tint=[.132-.062*wet,.093-.022*wet,0];transition=distance>125-reach||shoulder<28+reach;
    }
   }
-  if(clip)clip.triangle(a,b,c,material,tint);else mesh.tri(a,b,c,tint,material);};
- const grove=localStand(s),groveChart=cells===FINE&&grove?.network?root.SphereCanopyGeometry.projection(f,s,grove):null;
+  const start=mesh.data.length;
+  if(clip)clip.triangle(a,b,c,material,tint);else mesh.tri(a,b,c,tint,material);
+  if(transition)for(let k=start;k<mesh.data.length;k+=11){
+   if(mesh.data[k+9]!==-19)continue;
+   const p=[mesh.data[k],mesh.data[k+1],mesh.data[k+2]],[x,z]=groveChart.inverse(p[0],p[2]);
+   const fade=W.smooth(125,205,root.SphereJungleSoil.corridor(grove,x,z)),road=survey?1-W.smooth(2,28,plantingOffset(survey,M.norm(f.world(p)),s)):0;
+   mesh.data[k+8]=Math.max(fade,road);
+  }
+ };
+ const grove=localStand(s),groveChart=grove?.network?root.SphereCanopyGeometry.projection(f,s,grove):null;
  const levels=new Map();
  const subdivision=(i,j)=>{
    const key=(i+1)+(j+1)*(cells+2);
@@ -154,10 +165,10 @@ function build(s,cx,cz,cells=FINE,centre=[cx,cz],identity=null){const f=frame(s)
    return levels.get(key);
  };
  // Keep ranges into the rendered soil vertices. A vertical collision ray may hit a crown first.
- const soilOffsets=groveChart?new Uint32Array(cells*cells+1):null;
+ const soilOffsets=groveChart&&cells===FINE?new Uint32Array(cells*cells+1):null;
  for(let j=0;j<cells;j++)for(let i=0;i<cells;i++){const x=loX+i*step,z=loZ+j*stepZ;
   if(soilOffsets)soilOffsets[j*cells+i]=mesh.data.length/11;
-  if(groveChart){
+  if(soilOffsets){
    const n=subdivision(i,j),edges=[[i,j-1],[i+1,j],[i,j+1],[i-1,j]].map(([a,b])=>Math.max(n,subdivision(a,b)));
    if(n>1||edges.some(k=>k>1)){root.SphereJungleSoil.refine(x,z,step,n,edges,sample,triangle);continue;}
   }

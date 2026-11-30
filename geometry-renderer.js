@@ -173,7 +173,7 @@ void main(){float distanceKm=length(vRelative);if(uDetailFeature>0.){float cover
  }else if(vMaterial==-19.){
   vec3 m=vLocal*1000.;float coarse=tnoise(m*2.1),fine=tnoise(m*22.);
   col=mix(jungleFinish(col,delta,-19.,footprint)*(.74+.36*coarse+.12*fine),col,vAlbedo.b);
-  n=normalize(n+.12*(fine-.5)*normalize(cross(n,vec3(.23,.42,.76))));
+  n=normalize(n+.12*(1.-vAlbedo.b)*(fine-.5)*normalize(cross(n,vec3(.23,.42,.76))));
  }else if(vMaterial==-21.){
   float t=vAlbedo.r,v=(vAlbedo.g-.5)*2.,age=vAlbedo.b;
   float vein=abs(fract(t*10.5-abs(v)*1.75+.16*sin(t*12.))-.5);
